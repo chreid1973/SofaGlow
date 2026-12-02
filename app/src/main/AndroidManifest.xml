@@ -6,6 +6,7 @@
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter>
         </activity>
+        <activity android:name=".MobileSetupActivity" android:exported="false"/>
         <activity android:name=".PreviewActivity" android:exported="false"/>
         <service android:name=".SofaGlowDreamService" android:exported="true" android:label="SofaGlow" android:permission="android.permission.BIND_DREAM_SERVICE">
             <intent-filter><action android:name="android.service.dreams.DreamService"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>

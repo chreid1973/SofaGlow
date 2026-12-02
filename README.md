@@ -2,9 +2,9 @@
 
 A configurable ambient screensaver for Android TV, Google TV and compatible Fire OS devices.
 
-## v0.5.2 (experimental)
+## v0.6.0 (experimental)
 
-Clock and weather customization, nine widget positions, Cinema Mode with rotating TMDB movie/series artwork, optional logos and metadata, dimming and crossfade. Firestick testing confirmed through v0.2.1; v0.3.0 Cinema visually confirmed; v0.5.2 is untested.
+Clock and weather customization, nine widget positions, Cinema Mode with rotating TMDB movie/series artwork, optional logos and metadata, dimming and crossfade. Firestick testing confirmed through v0.2.1; v0.3.0 Cinema visually confirmed; v0.5.2 Firestick and personal catalog rendering confirmed; v0.6.0 is untested.
 
 ## Settings navigation
 
@@ -23,6 +23,10 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 ## Personal catalogs
 
 Add HTTPS Stremio-compatible manifest URLs (one per line) under Catalogs. Select TMDB, Personal catalogs or Mixed sources. Catalogs without required extras are loaded from their first page; movie and series entries are deduplicated. Catalog background and logo URLs are used directly, with optional TMDB enrichment for IMDb or tmdb IDs. Catalog URLs may contain private credentials; do not share them. Optional TMDB fallback is enabled by default. No streaming links are resolved.
+
+## Mobile setup
+
+Open Connections > Configure from phone, scan the QR code on a phone connected to the same trusted LAN, edit settings, and approve changes on the TV. The temporary HTTP session expires after ten minutes or when leaving the setup screen. Existing TMDB credentials and manifest URLs are not returned to the phone; blank fields preserve them. HTTP is not encrypted: do not use on public or untrusted networks. No cloud account or port forwarding is needed.
 
 ## Signing
 

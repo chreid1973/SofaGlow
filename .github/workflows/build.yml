@@ -34,7 +34,7 @@ jobs:
         run: gradle --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: SofaGlow-v0.5.2-debug
+          name: SofaGlow-v0.6.0-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Publish tagged APK
@@ -42,9 +42,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk SofaGlow-v0.5.2.apk
-          if gh release view v0.5.2 >/dev/null 2>&1; then
-            gh release upload v0.5.2 SofaGlow-v0.5.2.apk --clobber
+          cp app/build/outputs/apk/debug/app-debug.apk SofaGlow-v0.6.0.apk
+          if gh release view v0.6.0 >/dev/null 2>&1; then
+            gh release upload v0.6.0 SofaGlow-v0.6.0.apk --clobber
           else
-            gh release create v0.5.2 SofaGlow-v0.5.2.apk --target "$GITHUB_SHA" --title "SofaGlow v0.5.2" --notes "Improve settings focus restoration and normalize negative zero temperatures. Debug/test APK; signing may differ between builds." --prerelease
+            gh release create v0.6.0 SofaGlow-v0.6.0.apk --target "$GITHUB_SHA" --title "SofaGlow v0.6.0" --notes "Local QR phone setup with TV confirmation. Debug/test APK; signing may differ between builds." --prerelease
           fi

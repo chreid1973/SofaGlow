@@ -6,8 +6,8 @@ android {
         applicationId = "ca.threeholepunchmedia.sofaglow"
         minSdk = 23
         targetSdk = 34
-        versionCode = 9
-        versionName = "0.5.2"
+        versionCode = 10
+        versionName = "0.6.0"
     }
     val signingPath = System.getenv("SOFAGLOW_KEYSTORE")
     if (!signingPath.isNullOrBlank()) {
@@ -22,3 +22,5 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
+
+dependencies { implementation("com.google.zxing:core:3.5.3") }

@@ -52,9 +52,12 @@ class MainActivity : Activity() {
         super.onWindowFocusChanged(hasFocus)
         if(hasFocus && pendingRestore) scheduleRestore()
     }
+    private var phoneSetupOpened=false
     override fun onResume() {
         super.onResume()
-        if(::scroll.isInitialized) scheduleRestore()
+        if(::scroll.isInitialized) {
+            if(phoneSetupOpened) { phoneSetupOpened=false; refreshSidebar(); render() } else scheduleRestore()
+        }
     }
     private fun cinemaEnabled()=prefs.text("background","Midnight")=="Cinema"
     private fun visibleCategories()=if(cinemaEnabled()) listOf(0,1,4,5,2,3,6,7) else listOf(0,1,2,3,6,7)
@@ -204,6 +207,7 @@ class MainActivity : Activity() {
 
             }
             6 -> {
+        action("Configure from phone") { phoneSetupOpened=true; startActivity(Intent(this,MobileSetupActivity::class.java)) }
         action("TMDB API credential: "+if(prefs.text("tmdb","").isBlank()) "Not set" else "Configured") {
             val edit=EditText(this).apply { setSingleLine(); inputType=129; setText(prefs.text("tmdb","")); hint="API read access token or v3 key" }
             showSettingsDialog(AlertDialog.Builder(this).setTitle("TMDB API credential").setView(edit).setPositiveButton("Save"){_,_->prefs.put("tmdb",edit.text.toString().trim());render()}.setNegativeButton("Cancel",null).create())
@@ -211,7 +215,7 @@ class MainActivity : Activity() {
 
             }
             7 -> {
-        heading("Version 0.5.2",22f)
+        heading("Version 0.6.0",22f)
         heading("3 Hole Punch Media",18f)
         heading("github.com/chreid1973/SofaGlow",16f)
         heading("This product uses the TMDB API but is not endorsed or certified by TMDB.",16f)
