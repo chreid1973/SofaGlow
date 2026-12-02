@@ -1,33 +1,69 @@
 package ca.threeholepunchmedia.sofaglow
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.content.Intent
 import android.provider.Settings
 import android.graphics.Color
 import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.*
 
 class MainActivity : Activity() {
+    private lateinit var prefs: GlowPrefs
+    private lateinit var body: LinearLayout
+    private val positions=listOf("Top left","Top center","Top right","Middle left","Center","Middle right","Bottom left","Bottom center","Bottom right")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(32,32,32,32)
-            setBackgroundColor(Color.rgb(12,17,27))
-        }
-        layout.addView(TextView(this).apply { text = "SofaGlow"; textSize = 42f; setTextColor(Color.WHITE); gravity = Gravity.CENTER })
-        layout.addView(TextView(this).apply { text = "Ambient screensaver • v0.1.0"; textSize = 18f; setTextColor(Color.LTGRAY); gravity = Gravity.CENTER })
-        val preview = Button(this).apply { text = "Preview"; setOnClickListener { startActivity(Intent(this@MainActivity, PreviewActivity::class.java)) } }
-        layout.addView(preview)
-        layout.addView(Button(this).apply {
-            text = "System screensaver settings"
-            setOnClickListener {
-                try { startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) }
-                catch (e: Exception) { Toast.makeText(this@MainActivity, "Screensaver settings unavailable on this device", Toast.LENGTH_LONG).show() }
-            }
-        })
-        setContentView(layout)
-        preview.requestFocus()
+        prefs=GlowPrefs(this)
+        render()
     }
+    private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
+    private fun render() {
+        val scroll=ScrollView(this)
+        scroll.setBackgroundColor(Color.rgb(12,17,27))
+        body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(32),dp(20),dp(32),dp(32)) }
+        scroll.addView(body)
+        setContentView(scroll)
+        heading("SofaGlow  •  v0.2.0",32f)
+        action("Preview") { startActivity(Intent(this,PreviewActivity::class.java)) }
+        action("System screensaver settings") { try { startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) } catch(e:Exception) { Toast.makeText(this,"Use your device launcher manager to select SofaGlow",Toast.LENGTH_LONG).show() } }
+        heading("Display")
+        action("Presets: Minimal / Weather / Clock + Weather") {
+            choose("Display preset",listOf("Minimal","Weather only","Clock + Weather")) {
+                prefs.put("clock",it!=1); prefs.put("weather",it!=0); prefs.put("clockPos",4); prefs.put("weatherPos",8)
+                if(it==1) prefs.put("weatherPos",4)
+                render()
+            }
+        }
+        stringSetting("Background","background",listOf("Midnight","Pure black","Warm amber","Forest"),"Midnight")
+        stringSetting("Widget color","color",listOf("White","Amber","Ice blue"),"White")
+        toggle("Pixel shifting","drift",true)
+        heading("Clock")
+        toggle("Show clock","clock",true); toggle("Show date","date",true)
+        stringSetting("Time format","format",listOf("System","12-hour","24-hour"),"System")
+        position("Clock position","clockPos",4)
+        amount("Clock size","clockSize",100,listOf(50,75,100,125,150))
+        amount("Clock opacity","clockOpacity",100,listOf(25,50,75,100))
+        heading("Weather")
+        toggle("Show weather","weather",false)
+        action("Weather city: "+prefs.text("city","").ifBlank{"Not set"}) {
+            val edit=EditText(this).apply { setSingleLine(); setText(prefs.text("city","")); hint="City name, e.g. Saskatoon" }
+            AlertDialog.Builder(this).setTitle("Weather city").setView(edit).setPositiveButton("Save"){_,_->prefs.put("city",edit.text.toString().trim());render()}.setNegativeButton("Cancel",null).show()
+        }
+        stringSetting("Temperature units","units",listOf("Celsius","Fahrenheit"),"Celsius")
+        position("Weather position","weatherPos",8)
+        amount("Weather size","weatherSize",100,listOf(50,75,100,125,150))
+        amount("Weather opacity","weatherOpacity",100,listOf(25,50,75,100))
+        heading("Weather data: Open-Meteo",14f)
+    }
+    private fun heading(label:String,size:Float=22f) { body.addView(TextView(this).apply { text=label; textSize=size; setTextColor(Color.WHITE); setPadding(0,dp(16),0,dp(8)) }) }
+    private fun action(label:String, run:()->Unit) {
+        body.addView(Button(this).apply { text=label; isAllCaps=false; gravity=Gravity.CENTER_VERTICAL or Gravity.START; setPadding(dp(16),0,dp(16),0); setOnClickListener{run()} },LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(54)))
+    }
+    private fun choose(label:String, choices:List<String>, run:(Int)->Unit) { AlertDialog.Builder(this).setTitle(label).setItems(choices.toTypedArray()){_,i->run(i)}.setNegativeButton("Cancel",null).show() }
+    private fun toggle(label:String,key:String,default:Boolean) { body.addView(Switch(this).apply { text=label; setTextColor(Color.WHITE); isChecked=prefs.flag(key,default); setPadding(dp(12),dp(12),dp(12),dp(12)); setOnCheckedChangeListener{_,v->prefs.put(key,v)} }) }
+    private fun stringSetting(label:String,key:String,choices:List<String>,default:String) { action("$label: "+prefs.text(key,default)){choose(label,choices){prefs.put(key,choices[it]);render()}} }
+    private fun position(label:String,key:String,default:Int) { action("$label: "+positions[prefs.number(key,default).coerceIn(0,8)]){choose(label,positions){prefs.put(key,it);render()}} }
+    private fun amount(label:String,key:String,default:Int,choices:List<Int>) { action("$label: "+prefs.number(key,default)+"%"){choose(label,choices.map{"$it%"}){prefs.put(key,choices[it]);render()}} }
 }
