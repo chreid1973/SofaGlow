@@ -2,9 +2,13 @@
 
 A configurable ambient screensaver for Android TV, Google TV and compatible Fire OS devices.
 
-## v0.4.1 (experimental)
+## v0.5.0 (experimental)
 
-Clock and weather customization, nine widget positions, Cinema Mode with rotating TMDB movie/series artwork, optional logos and metadata, dimming and crossfade. Firestick testing confirmed through v0.2.1; v0.3.0 Cinema visually confirmed; v0.4.1 is untested.
+Clock and weather customization, nine widget positions, Cinema Mode with rotating TMDB movie/series artwork, optional logos and metadata, dimming and crossfade. Firestick testing confirmed through v0.2.1; v0.3.0 Cinema visually confirmed; v0.5.0 is untested.
+
+## Settings navigation
+
+Use the left sidebar to choose General, Appearance, Clock, Weather, Cinema, Catalogs, Connections or About. Right enters the settings panel; left or Back returns to categories. Each category remembers its focused row and scroll position during the session.
 
 ## Install
 
@@ -12,13 +16,13 @@ Download the APK from Releases or the build artifact from Actions. Sideload, ope
 
 ## Cinema setup
 
-Obtain your own TMDB API read access token or v3 API key at https://www.themoviedb.org/settings/api. Enter it in Cinema settings, choose your content and set Display > Background to Cinema. Credentials are stored in private app preferences, not sent to SofaGlow servers. Weather uses Open-Meteo.
+Obtain your own TMDB API read access token or v3 API key at https://www.themoviedb.org/settings/api. Enter it under Connections, choose your content and set Appearance > Background to Cinema. Credentials are stored in private app preferences, not sent to SofaGlow servers. Weather uses Open-Meteo.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 ## Personal catalogs
 
-Add HTTPS Stremio-compatible manifest URLs (one per line) under Personal catalogs. Select TMDB, Personal catalogs or Mixed sources. Catalogs without required extras are loaded from their first page; movie and series entries are deduplicated. Catalog background and logo URLs are used directly, with optional TMDB enrichment for IMDb or tmdb IDs. Catalog URLs may contain private credentials; do not share them. Optional TMDB fallback is enabled by default. No streaming links are resolved.
+Add HTTPS Stremio-compatible manifest URLs (one per line) under Catalogs. Select TMDB, Personal catalogs or Mixed sources. Catalogs without required extras are loaded from their first page; movie and series entries are deduplicated. Catalog background and logo URLs are used directly, with optional TMDB enrichment for IMDb or tmdb IDs. Catalog URLs may contain private credentials; do not share them. Optional TMDB fallback is enabled by default. No streaming links are resolved.
 
 ## Signing
 
