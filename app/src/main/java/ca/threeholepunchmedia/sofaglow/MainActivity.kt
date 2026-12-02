@@ -20,7 +20,7 @@ class MainActivity : Activity() {
     private lateinit var body: LinearLayout
     private lateinit var scroll: ScrollView
     private var section = 0
-    private val categories = listOf("General","Appearance","Clock","Weather","Cinema","Catalogs","Connections","About")
+    private val categories = listOf("General","Appearance","Clock","Weather","Cinema","Catalogs","Connections","About","Ratings & Metadata")
     private val rememberedRows = IntArray(categories.size)
     private val rememberedScroll = IntArray(categories.size)
     private val sidebarRows = mutableListOf<Button>()
@@ -60,7 +60,7 @@ class MainActivity : Activity() {
         }
     }
     private fun cinemaEnabled()=prefs.text("background","Midnight")=="Cinema"
-    private fun visibleCategories()=if(cinemaEnabled()) listOf(0,1,4,5,2,3,6,7) else listOf(0,1,2,3,6,7)
+    private fun visibleCategories()=if(cinemaEnabled()) listOf(0,1,4,8,5,2,3,6,7) else listOf(0,1,2,3,6,7)
     private var selectedRow = 0
     private val rows = mutableListOf<View>()
     private val positions=listOf("Top left","Top center","Top right","Middle left","Center","Middle right","Bottom left","Bottom center","Bottom right")
@@ -207,6 +207,10 @@ class MainActivity : Activity() {
 
             }
             6 -> {
+        action("MDBList API key: "+if(prefs.text("mdbkey","").isBlank()) "Not set" else "Configured") {
+            val edit=EditText(this).apply { setSingleLine(); inputType=129; setText(prefs.text("mdbkey","")); hint="Personal MDBList API key" }
+            showSettingsDialog(AlertDialog.Builder(this).setTitle("MDBList API key").setView(edit).setPositiveButton("Save"){_,_->prefs.put("mdbkey",edit.text.toString().trim());render()}.setNegativeButton("Cancel",null).create())
+        }
         action("Configure from phone") { phoneSetupOpened=true; startActivity(Intent(this,MobileSetupActivity::class.java)) }
         action("TMDB API credential: "+if(prefs.text("tmdb","").isBlank()) "Not set" else "Configured") {
             val edit=EditText(this).apply { setSingleLine(); inputType=129; setText(prefs.text("tmdb","")); hint="API read access token or v3 key" }
@@ -214,8 +218,18 @@ class MainActivity : Activity() {
         }
 
             }
+            8 -> {
+        toggle("Show ratings","showRatings",true)
+        RatingOptions.providers.forEach{p->toggle(p.label,"rating_"+p.key,p.enabled)}
+        amount("Ratings size","ratingsSize",100,listOf(50,75,100,125,150))
+        amount("Ratings opacity","ratingsOpacity",100,listOf(25,50,75,100))
+        toggle("Runtime","metaRuntime",false)
+        toggle("Genres","metaGenres",false)
+        toggle("Age classification","metaCert",false)
+        heading("Additional scores require a personal MDBList key. RT display is opt-in; use only with applicable permissions.",14f)
+            }
             7 -> {
-        heading("Version 0.6.0",22f)
+        heading("Version 0.7.0",22f)
         heading("3 Hole Punch Media",18f)
         heading("github.com/chreid1973/SofaGlow",16f)
         heading("This product uses the TMDB API but is not endorsed or certified by TMDB.",16f)

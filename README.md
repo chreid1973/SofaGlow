@@ -2,9 +2,9 @@
 
 A configurable ambient screensaver for Android TV, Google TV and compatible Fire OS devices.
 
-## v0.6.0 (experimental)
+## v0.7.0 (experimental)
 
-Clock and weather customization, nine widget positions, Cinema Mode with rotating TMDB movie/series artwork, optional logos and metadata, dimming and crossfade. Firestick testing confirmed through v0.2.1; v0.3.0 Cinema visually confirmed; v0.5.2 Firestick and personal catalog rendering confirmed; v0.6.0 is untested.
+Clock and weather customization, nine widget positions, Cinema Mode with rotating TMDB movie/series artwork, optional logos and metadata, dimming and crossfade. Firestick testing confirmed through v0.2.1; v0.3.0 Cinema visually confirmed; v0.5.2 Firestick and personal catalog rendering confirmed; v0.7.0 is untested.
 
 ## Settings navigation
 
@@ -35,3 +35,7 @@ CI uses a debug key unless the repository owner configures all four Actions secr
 ## Roadmap
 
 Personal catalogs, trailers, mobile configuration and device compatibility testing.
+
+## Ratings
+
+Cinema > Ratings & Metadata supports compact original text badges and optional personal MDBList API enrichment (Connections). Scores are cached for 24 hours; missing scores are omitted. Rotten Tomatoes display is off by default pending applicable permissions; no official third-party logo assets are bundled. Runtime, genre and certification availability depends on the response. Public distribution and data usage permissions must be reviewed before stable release.

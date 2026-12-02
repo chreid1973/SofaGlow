@@ -9,7 +9,7 @@ import java.util.Locale
 
 class CinemaClient {
     data class Item(val id:Int,val kind:String,val title:String,val year:String,val rating:String,val backdrop:String)
-    data class Frame(val image:Bitmap,val logo:Bitmap?,val title:String,val year:String,val kind:String,val rating:String,val ratingSource:String="TMDB")
+    data class Frame(val image:Bitmap,val logo:Bitmap?,val title:String,val year:String,val kind:String,val rating:String,val ratingSource:String="TMDB",val mediaId:String="",val scores:Map<String,String> = emptyMap(),val runtime:String="",val genres:String="",val certification:String="")
     private val queue=java.util.ArrayDeque<Item>()
     private val seen=mutableSetOf<String>()
     private var signature=""
@@ -64,7 +64,7 @@ class CinemaClient {
             val best=(0 until logos.length()).map{logos.getJSONObject(it)}.filter{it.optString("file_path").endsWith(".png",true)}.sortedByDescending{it.optString("iso_639_1")=="en"}.firstOrNull()
             best?.let{bitmap(it.getString("file_path"),"w500")}
         }.getOrNull() else null
-        return Frame(image,logo,o.optString(if(media=="movie")"title" else "name"),o.optString(if(media=="movie")"release_date" else "first_air_date").take(4),if(media=="movie")"Movie" else "Series",String.format(Locale.US,"%.1f",o.optDouble("vote_average",0.0)))
+        return Frame(image,logo,o.optString(if(media=="movie")"title" else "name"),o.optString(if(media=="movie")"release_date" else "first_air_date").take(4),if(media=="movie")"Movie" else "Series",String.format(Locale.US,"%.1f",o.optDouble("vote_average",0.0)),mediaId="tmdb:$numeric")
     }
     fun next(key:String,type:String,wantLogo:Boolean,quality:String="w1280"):Frame {
         val sig=key+":"+type
@@ -81,7 +81,7 @@ class CinemaClient {
                     val best=candidates.sortedWith(compareByDescending<JSONObject>{it.optString("iso_639_1")=="en"}.thenByDescending{it.optDouble("vote_average")}).firstOrNull()
                     best?.let{bitmap(it.getString("file_path"),"w500")}
                 }.getOrNull() else null
-                return Frame(image,logo,item.title,item.year,if(item.kind=="movie")"Movie" else "Series",item.rating)
+                return Frame(image,logo,item.title,item.year,if(item.kind=="movie")"Movie" else "Series",item.rating,mediaId="tmdb:"+item.id)
             }
         }
         error("No available backdrops")

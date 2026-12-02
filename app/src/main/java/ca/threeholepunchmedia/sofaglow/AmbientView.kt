@@ -24,6 +24,7 @@ class AmbientView(context: Context) : View(context) {
     private var nextCinema = 0L
     private var fadeStart = 0L
     private val cinemaClient = CinemaClient()
+    private val ratingsClient = RatingsClient(context)
     private val catalogClient = CatalogClient() 
     private var alternate = false
     private fun updateCinema() {
@@ -51,10 +52,11 @@ class AmbientView(context: Context) : View(context) {
                     }
                 }
             }
+            val enriched=result.map { frame -> ratingsClient.enrich(frame,if(prefs.flag("showRatings",true)) prefs.text("mdbkey","").trim() else "") }
             post {
                 if(attached) {
                     cinemaBusy=false
-                    result.onSuccess {
+                    enriched.onSuccess {
                         previous=cinema; cinema=it; cinemaError=false
                         fadeStart=android.os.SystemClock.elapsedRealtime()
                     }
@@ -126,6 +128,58 @@ class AmbientView(context: Context) : View(context) {
         }
         paint.alpha=255
     }
+    private fun drawMovieInfo(canvas:Canvas,frame:CinemaClient.Frame,color:Int) {
+        val w=width.toFloat(); val h=height.toFloat()
+        val pos=prefs.number("cinemaPos",6).coerceIn(0,8)
+        val col=pos%3; val row=pos/3
+        val logo=frame.logo?.takeIf{prefs.flag("cinemaLogo",true)}
+        val factor=prefs.number("logoSize",100)/100f
+        val ls=logo?.let{minOf(w*.32f*factor/it.width,h*.11f*factor/it.height)} ?: 0f
+        val lw=logo?.width?.times(ls) ?: 0f
+        val lh=logo?.height?.times(ls) ?: h*.065f
+        val details=listOf(frame.year,frame.kind,frame.runtime.takeIf{prefs.flag("metaRuntime",false)}.orEmpty(),frame.genres.takeIf{prefs.flag("metaGenres",false)}.orEmpty(),frame.certification.takeIf{prefs.flag("metaCert",false)}.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")
+        val entries=if(prefs.flag("showRatings",true)) RatingOptions.providers.mapNotNull{p->frame.scores[p.key]?.takeIf{prefs.flag("rating_"+p.key,p.enabled)}?.let{p to it}} else emptyList()
+        val size=h*.027f*prefs.number("ratingsSize",100)/100f
+        val gap=h*.012f
+        val maxW=if(col==1)w*.86f else w*.43f
+        paint.typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+        paint.textSize=size*.68f
+        val badgeWidths=entries.map{maxOf(size,paint.measureText(it.first.badge)+size*.48f)}
+        paint.textSize=size
+        val widths=entries.mapIndexed{i,e->badgeWidths[i]+size*.25f+paint.measureText(e.second)+size*.55f}
+        val scale=if(widths.sum()>maxW) maxW/widths.sum() else 1f
+        val stripH=if(entries.isEmpty())0f else size*scale*1.35f+gap
+        val total=lh+gap+h*.035f+stripH
+        val anchor=when(col){0->w*.06f;1->w*.5f;else->w*.94f}
+        fun left(width:Float)=when(col){0->anchor;1->anchor-width/2;else->anchor-width}
+        var y=when(row){0->h*.07f;1->(h-total)/2;else->h*.93f-total}
+        paint.alpha=255;paint.color=Color.WHITE
+        if(logo!=null){paint.isFilterBitmap=true;canvas.drawBitmap(logo,null,RectF(left(lw),y,left(lw)+lw,y+lh),paint)}
+        else {
+            paint.typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);paint.textSize=h*.055f
+            if(paint.measureText(frame.title)>maxW)paint.textSize*=maxW/paint.measureText(frame.title)
+            paint.textAlign=Paint.Align.LEFT;canvas.drawText(frame.title,left(paint.measureText(frame.title)),y+lh-paint.descent(),paint)
+        }
+        y+=lh+gap
+        paint.typeface=Typeface.create("sans-serif-light",Typeface.NORMAL);paint.textSize=h*.027f;paint.color=color;paint.textAlign=Paint.Align.LEFT
+        if(paint.measureText(details)>maxW)paint.textSize*=maxW/paint.measureText(details)
+        if(prefs.flag("textShadow",true))paint.setShadowLayer(h*.004f,0f,h*.002f,Color.BLACK)
+        canvas.drawText(details,left(paint.measureText(details)),y-paint.ascent(),paint);paint.clearShadowLayer()
+        y+=h*.035f+gap
+        var x=left(widths.sum()*scale)
+        val alpha=prefs.number("ratingsOpacity",100).coerceIn(25,100)*255/100
+        for((i,e) in entries.withIndex()){
+            val bw=badgeWidths[i]*scale;val bh=size*scale
+            paint.color=e.first.color;paint.alpha=alpha
+            canvas.drawRoundRect(RectF(x,y,x+bw,y+bh),bh*.18f,bh*.18f,paint)
+            paint.color=Color.WHITE;paint.alpha=alpha;paint.textAlign=Paint.Align.CENTER;paint.typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL);paint.textSize=bh*.68f
+            canvas.drawText(e.first.badge,x+bw/2,y+bh/2-(paint.ascent()+paint.descent())/2,paint)
+            paint.textAlign=Paint.Align.LEFT;paint.textSize=bh;paint.typeface=Typeface.create("sans-serif-light",Typeface.NORMAL);paint.color=color;paint.alpha=alpha
+            canvas.drawText(e.second,x+bw+bh*.25f,y+bh/2-(paint.ascent()+paint.descent())/2,paint)
+            x+=widths[i]*scale
+        }
+        paint.alpha=255
+    }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w=width.toFloat(); val h=height.toFloat()
@@ -144,23 +198,8 @@ class AmbientView(context: Context) : View(context) {
         val drift=prefs.flag("drift",true)
         if(cinemaMode && prefs.flag("cinemaInfo",true)) {
             val frame=cinema
-            if(frame!=null) {
-                val pos=prefs.number("cinemaPos",6)
-                val logo=frame.logo
-                val details=listOf(listOf(frame.year,frame.kind,frame.rating.takeIf{it.isNotBlank()}?.let{frame.ratingSource+" "+it}.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ") to .027f)
-                if(logo!=null && prefs.flag("cinemaLogo",true)) {
-                    val factor=prefs.number("logoSize",100)/100f; val maxW=w*.32f*factor; val maxH=h*.11f*factor
-                    val scale=minOf(maxW/logo.width,maxH/logo.height)
-                    val lw=logo.width*scale; val lh=logo.height*scale
-                    val x=when(pos%3){0->w*.06f;1->(w-lw)/2;else->w*.94f-lw}
-                    val y=when(pos/3){0->h*.07f;1->(h-lh)/2-h*.03f;else->h*.90f-lh}
-                    paint.color=Color.WHITE; paint.alpha=255; paint.isFilterBitmap=true
-                    canvas.drawBitmap(logo,null,RectF(x,y,x+lw,y+lh),paint)
-                    paint.textSize=h*.027f; paint.color=color; paint.typeface=Typeface.create("sans-serif-light",Typeface.NORMAL); paint.textAlign=when(pos%3){0->Paint.Align.LEFT;1->Paint.Align.CENTER;else->Paint.Align.RIGHT}
-                    if(prefs.flag("textShadow",true)) paint.setShadowLayer(h*.004f,0f,h*.002f,Color.BLACK)
-                    canvas.drawText(details[0].first,when(pos%3){0->w*.06f;1->w*.5f;else->w*.94f},y+lh+h*.032f,paint); paint.clearShadowLayer()
-                } else widget(canvas,listOf(frame.title to .055f)+details,pos,1f,100,color,drift)
-            } else widget(canvas,listOf((if(prefs.text("tmdb","").isBlank() && (prefs.text("cinemaSource","TMDB")=="TMDB" || prefs.text("catalogUrls","").isBlank())) "Configure Cinema source in SofaGlow" else if(cinemaError) "Cinema unavailable · retrying" else "Loading Cinema…") to .032f),6,1f,100,color,false)
+            if(frame!=null) drawMovieInfo(canvas,frame,color)
+            else widget(canvas,listOf((if(prefs.text("tmdb","").isBlank() && (prefs.text("cinemaSource","TMDB")=="TMDB" || prefs.text("catalogUrls","").isBlank())) "Configure Cinema source in SofaGlow" else if(cinemaError) "Cinema unavailable · retrying" else "Loading Cinema…") to .032f),6,1f,100,color,false)
         }
         val clockVisible=prefs.flag("clock",true)
         val weatherVisible=prefs.flag("weather",false) && prefs.text("city","").isNotBlank() && weather!=null
