@@ -27,6 +27,35 @@ class MainActivity : Activity() {
     private lateinit var panel: LinearLayout
     private lateinit var nav: LinearLayout
     private var rebuildingNavigation=false
+    private var rebuildingPanel=false
+    private var inSettings=false
+    private var pendingRestore=false
+    private var focusGeneration=0
+    private fun restoreFocus() {
+        if(!::scroll.isInitialized || !hasWindowFocus()) { pendingRestore=true; return }
+        pendingRestore=false
+        val target=if(inSettings) rows.getOrNull(rememberedRows[section]) ?: rows.firstOrNull() ?: sidebarRows[section] else sidebarRows[section]
+        target.requestFocus()
+        if(rows.contains(target)) {
+            val rect=android.graphics.Rect()
+            target.getDrawingRect(rect)
+            scroll.offsetDescendantRectToMyCoords(target,rect)
+            if(rect.top<scroll.scrollY) scroll.scrollTo(0,rect.top)
+            else if(rect.bottom>scroll.scrollY+scroll.height) scroll.scrollTo(0,rect.bottom-scroll.height)
+        }
+    }
+    private fun scheduleRestore() {
+        val generation=++focusGeneration
+        window.decorView.post { if(generation==focusGeneration) restoreFocus() }
+    }
+    override fun onWindowFocusChanged(hasFocus:Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if(hasFocus && pendingRestore) scheduleRestore()
+    }
+    override fun onResume() {
+        super.onResume()
+        if(::scroll.isInitialized) scheduleRestore()
+    }
     private fun cinemaEnabled()=prefs.text("background","Midnight")=="Cinema"
     private fun visibleCategories()=if(cinemaEnabled()) listOf(0,1,4,5,2,3,6,7) else listOf(0,1,2,3,6,7)
     private var selectedRow = 0
@@ -36,10 +65,13 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs=GlowPrefs(this)
         section = savedInstanceState?.getInt("section")?.coerceIn(0,categories.lastIndex) ?: 0
-        if(section !in visibleCategories()) section=1
+        savedInstanceState?.getIntArray("rows")?.takeIf{it.size==categories.size}?.copyInto(rememberedRows)
+        savedInstanceState?.getIntArray("scroll")?.takeIf{it.size==categories.size}?.copyInto(rememberedScroll)
+        inSettings=savedInstanceState?.getBoolean("inSettings") ?: false
+        if(section !in visibleCategories()) { section=1; inSettings=false }
         render(true)
     }
-    override fun onSaveInstanceState(outState: Bundle) { outState.putInt("section",section); super.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { if(::scroll.isInitialized) rememberedScroll[section]=scroll.scrollY; outState.putInt("section",section); outState.putIntArray("rows",rememberedRows); outState.putIntArray("scroll",rememberedScroll); outState.putBoolean("inSettings",inSettings); super.onSaveInstanceState(outState) }
     private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
     private fun render(initial:Boolean) {
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(12,17,27)); setPadding(dp(24),dp(12),dp(24),dp(12)) }
@@ -58,17 +90,18 @@ class MainActivity : Activity() {
             val button=Button(this).apply {
                 id=View.generateViewId(); text=name; isAllCaps=false; textSize=18f
                 gravity=Gravity.CENTER_VERTICAL or Gravity.START; setPadding(dp(14),0,dp(8),0); setTextColor(Color.WHITE)
-                isFocusable=true; setOnFocusChangeListener { _, focused -> if(focused && !rebuildingNavigation && section!=index) openSection(index,false) }
-                setOnClickListener { if(section==index) { (rows.getOrNull(rememberedRows[section]) ?: rows.firstOrNull())?.requestFocus() } else openSection(index,true) }
+                isFocusable=true; setOnFocusChangeListener { _, focused -> if(focused && !rebuildingNavigation && !rebuildingPanel) { inSettings=false; if(section!=index) openSection(index,false) } }
+                setOnClickListener { if(section==index) { inSettings=rows.isNotEmpty(); restoreFocus() } else openSection(index,true) }
             }
             sidebarRows.add(button)
 
         }
         refreshSidebar()
         root.addView(TextView(this).apply { text="LEFT / RIGHT  Switch panels     •     BACK  Return to categories"; textSize=12f; setTextColor(Color.LTGRAY); setPadding(dp(8),dp(8),0,0) })
+        rebuildingNavigation=true
         setContentView(root)
-        openSection(section,false)
-        sidebarRows[section].requestFocus()
+        rebuildingNavigation=false
+        openSection(section,inSettings)
     }
     private fun refreshSidebar() {
         rebuildingNavigation=true
@@ -84,8 +117,10 @@ class MainActivity : Activity() {
         rebuildingNavigation=false
     }
     private fun openSection(index:Int,enter:Boolean) {
-        if(::scroll.isInitialized) { rememberedRows[section]=selectedRow.coerceAtLeast(0); rememberedScroll[section]=scroll.scrollY }
+        if(index !in visibleCategories()) return
+        if(::scroll.isInitialized) { rememberedScroll[section]=scroll.scrollY }
         section=index
+        inSettings=enter
         selectedRow=rememberedRows[index]
         sidebarRows.forEachIndexed { i,v -> v.background=focusBackground(i==section) }
         rebuildPanel(enter)
@@ -93,9 +128,14 @@ class MainActivity : Activity() {
     private fun render() {
         rememberedRows[section]=selectedRow.coerceAtLeast(0)
         rememberedScroll[section]=scroll.scrollY
+        inSettings=true
         rebuildPanel(true)
     }
     private fun rebuildPanel(enter:Boolean) {
+        rebuildingPanel=true
+        val savedRow=rememberedRows[section]
+        val savedY=rememberedScroll[section]
+        if(currentFocus in rows) { sidebarRows[section].requestFocus() }
         panel.removeAllViews()
         rows.clear()
         scroll=ScrollView(this).apply { isFocusable=false; isFillViewport=true }
@@ -135,7 +175,7 @@ class MainActivity : Activity() {
         toggle("Show weather","weather",false)
         action("Weather city: "+prefs.text("city","").ifBlank{"Not set"}) {
             val edit=EditText(this).apply { setSingleLine(); setText(prefs.text("city","")); hint="City name, e.g. Saskatoon" }
-            AlertDialog.Builder(this).setTitle("Weather city").setView(edit).setPositiveButton("Save"){_,_->prefs.put("city",edit.text.toString().trim());render()}.setNegativeButton("Cancel",null).show()
+            showSettingsDialog(AlertDialog.Builder(this).setTitle("Weather city").setView(edit).setPositiveButton("Save"){_,_->prefs.put("city",edit.text.toString().trim());render()}.setNegativeButton("Cancel",null).create())
         }
         stringSetting("Temperature units","units",listOf("Celsius","Fahrenheit"),"Celsius")
         position("Weather position","weatherPos",8)
@@ -158,7 +198,7 @@ class MainActivity : Activity() {
         stringSetting("Cinema source","cinemaSource",listOf("TMDB","Personal catalogs","Mixed sources"),"TMDB")
         action("Catalog manifests: "+prefs.text("catalogUrls","").lines().count{it.isNotBlank()}+" configured") {
             val edit=EditText(this).apply { setText(prefs.text("catalogUrls","")); hint="HTTPS manifest URLs, one per line"; minLines=3; inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD }
-            AlertDialog.Builder(this).setTitle("Catalog manifests").setView(edit).setPositiveButton("Save"){_,_->prefs.put("catalogUrls",edit.text.toString().trim());render()}.setNegativeButton("Cancel",null).show()
+            showSettingsDialog(AlertDialog.Builder(this).setTitle("Catalog manifests").setView(edit).setPositiveButton("Save"){_,_->prefs.put("catalogUrls",edit.text.toString().trim());render()}.setNegativeButton("Cancel",null).create())
         }
         toggle("Fallback to TMDB if catalogs fail","catalogFallback",true)
 
@@ -166,12 +206,12 @@ class MainActivity : Activity() {
             6 -> {
         action("TMDB API credential: "+if(prefs.text("tmdb","").isBlank()) "Not set" else "Configured") {
             val edit=EditText(this).apply { setSingleLine(); inputType=129; setText(prefs.text("tmdb","")); hint="API read access token or v3 key" }
-            AlertDialog.Builder(this).setTitle("TMDB API credential").setView(edit).setPositiveButton("Save"){_,_->prefs.put("tmdb",edit.text.toString().trim());render()}.setNegativeButton("Cancel",null).show()
+            showSettingsDialog(AlertDialog.Builder(this).setTitle("TMDB API credential").setView(edit).setPositiveButton("Save"){_,_->prefs.put("tmdb",edit.text.toString().trim());render()}.setNegativeButton("Cancel",null).create())
         }
 
             }
             7 -> {
-        heading("Version 0.5.1",22f)
+        heading("Version 0.5.2",22f)
         heading("3 Hole Punch Media",18f)
         heading("github.com/chreid1973/SofaGlow",16f)
         heading("This product uses the TMDB API but is not endorsed or certified by TMDB.",16f)
@@ -179,7 +219,7 @@ class MainActivity : Activity() {
 
             }
         }
-        val target=rows.getOrNull(rememberedRows[section]) ?: rows.firstOrNull()
+        val target=rows.getOrNull(savedRow) ?: rows.firstOrNull()
         rows.forEachIndexed { i,v ->
             v.nextFocusLeftId=sidebarRows[section].id
             v.nextFocusRightId=v.id
@@ -188,22 +228,26 @@ class MainActivity : Activity() {
         }
         sidebarRows[section].nextFocusRightId=target?.id ?: sidebarRows[section].id
         val currentScroll=scroll
-        val y=rememberedScroll[section]
-        currentScroll.post { if(currentScroll===scroll) { if(enter) target?.requestFocus(); currentScroll.scrollTo(0,y) } }
+        selectedRow=if(target!=null) rows.indexOf(target) else 0
+        rememberedRows[section]=selectedRow
+        inSettings=enter && target!=null
+        rebuildingPanel=false
+        val generation=++focusGeneration
+        currentScroll.post { if(currentScroll===scroll && generation==focusGeneration) { currentScroll.scrollTo(0,savedY); restoreFocus() } }
     }
     override fun dispatchKeyEvent(event:KeyEvent):Boolean {
         if(event.action==KeyEvent.ACTION_DOWN) {
             val focus=currentFocus
             if(event.keyCode==KeyEvent.KEYCODE_DPAD_RIGHT && sidebarRows.contains(focus)) {
-                (rows.getOrNull(rememberedRows[section]) ?: rows.firstOrNull())?.requestFocus()
+                inSettings=rows.isNotEmpty(); restoreFocus()
                 return true
             }
-            if(event.keyCode==KeyEvent.KEYCODE_DPAD_LEFT && rows.contains(focus)) { sidebarRows[section].requestFocus(); return true }
+            if(event.keyCode==KeyEvent.KEYCODE_DPAD_LEFT && rows.contains(focus)) { rememberedScroll[section]=scroll.scrollY; inSettings=false; ++focusGeneration; sidebarRows[section].requestFocus(); return true }
         }
         return super.dispatchKeyEvent(event)
     }
     override fun onBackPressed() {
-        if(rows.contains(currentFocus)) sidebarRows[section].requestFocus() else super.onBackPressed()
+        if(inSettings || rows.contains(currentFocus)) { rememberedScroll[section]=scroll.scrollY; inSettings=false; ++focusGeneration; sidebarRows[section].requestFocus() } else super.onBackPressed()
     }
     private fun heading(label:String,size:Float=22f) { body.addView(TextView(this).apply { text=label; textSize=size; setTextColor(Color.WHITE); setPadding(0,dp(16),0,dp(8)) }) }
     private fun focusBackground(active:Boolean):StateListDrawable {
@@ -220,15 +264,28 @@ class MainActivity : Activity() {
         view.id=View.generateViewId()
         view.background=focusBackground(false)
         view.isFocusable=true
-        view.setOnFocusChangeListener { _, focused -> if(focused) { selectedRow=index; rememberedRows[section]=index } }
+        view.setOnFocusChangeListener { _, focused -> if(focused && !rebuildingPanel && !rebuildingNavigation && rows.getOrNull(index)===view) { inSettings=true; selectedRow=index; rememberedRows[section]=index } }
     }
     private fun action(label:String, run:()->Unit) {
-        body.addView(Button(this).apply { text=label; isAllCaps=false; gravity=Gravity.CENTER_VERTICAL or Gravity.START; setPadding(dp(16),0,dp(16),0); setTextColor(Color.WHITE); rowStyle(this); setOnClickListener{ selectedRow=rows.indexOf(this); run() } },LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(54)).apply { bottomMargin=dp(6) })
+        body.addView(Button(this).apply { text=label; isAllCaps=false; gravity=Gravity.CENTER_VERTICAL or Gravity.START; setPadding(dp(16),0,dp(16),0); setTextColor(Color.WHITE); rowStyle(this); setOnClickListener{ selectedRow=rows.indexOf(this); rememberedRows[section]=selectedRow; inSettings=true; run() } },LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(54)).apply { bottomMargin=dp(6) })
     }
     private fun choose(label:String, choices:List<String>, run:(Int)->Unit) {
         val dialog=AlertDialog.Builder(this).setTitle(label).setItems(choices.toTypedArray()){_,i->run(i)}.setNegativeButton("Cancel",null).create()
-        dialog.show()
+        showSettingsDialog(dialog)
         dialog.listView?.selector=GradientDrawable().apply { setColor(Color.rgb(20,83,140)); setStroke(dp(2),Color.rgb(135,210,255)); cornerRadius=dp(6).toFloat() }
+    }
+    private fun showSettingsDialog(dialog:AlertDialog) {
+        val originalSection=section
+        val originalRow=selectedRow
+        dialog.setOnDismissListener {
+            if(section==originalSection) {
+                selectedRow=originalRow
+                rememberedRows[section]=originalRow
+                inSettings=true
+                scheduleRestore()
+            }
+        }
+        dialog.show()
     }
     private fun toggle(label:String,key:String,default:Boolean) { body.addView(Switch(this).apply { text=label; setTextColor(Color.WHITE); isChecked=prefs.flag(key,default); setPadding(dp(16),dp(12),dp(16),dp(12)); rowStyle(this); setOnCheckedChangeListener{_,v->prefs.put(key,v)} },LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(54)).apply { bottomMargin=dp(6) }) }
     private fun stringSetting(label:String,key:String,choices:List<String>,default:String) { action("$label: "+prefs.text(key,default)){choose(label,choices){prefs.put(key,choices[it]); if(key=="background") { val row=selectedRow; refreshSidebar(); selectedRow=row; rememberedRows[section]=row }; render()}} }

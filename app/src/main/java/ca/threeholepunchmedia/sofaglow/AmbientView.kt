@@ -183,7 +183,7 @@ class AmbientView(context: Context) : View(context) {
             val lines=if(current!=null) {
                 val fahrenheit=prefs.text("units","Celsius")=="Fahrenheit"
                 val t=if(fahrenheit) current.temp*9/5+32 else current.temp
-                listOf(String.format(Locale.getDefault(),"%.0f°%s",t,if(fahrenheit)"F" else "C") to .075f, (current.place+" · "+WeatherClient.description(current.code)) to .027f)
+                listOf(String.format(Locale.getDefault(),"%.0f°%s",if(kotlin.math.abs(t)<0.5) 0.0 else t,if(fahrenheit)"F" else "C") to .075f, (current.place+" · "+WeatherClient.description(current.code)) to .027f)
             } else listOf((if(prefs.text("city","").isBlank()) "Set weather city in SofaGlow" else if(failed) "Weather unavailable" else "Loading weather…") to .035f)
             widget(canvas,lines,weatherPos,weatherScale,prefs.number("weatherOpacity",100),color,drift,stackHeight,if(stacked) clockHeight+stackGap else 0f)
         }
