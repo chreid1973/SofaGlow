@@ -2,13 +2,13 @@
 
 A configurable ambient screensaver for Android TV, Google TV and compatible Fire OS devices.
 
-## v0.5.0 (experimental)
+## v0.5.1 (experimental)
 
-Clock and weather customization, nine widget positions, Cinema Mode with rotating TMDB movie/series artwork, optional logos and metadata, dimming and crossfade. Firestick testing confirmed through v0.2.1; v0.3.0 Cinema visually confirmed; v0.5.0 is untested.
+Clock and weather customization, nine widget positions, Cinema Mode with rotating TMDB movie/series artwork, optional logos and metadata, dimming and crossfade. Firestick testing confirmed through v0.2.1; v0.3.0 Cinema visually confirmed; v0.5.1 is untested.
 
 ## Settings navigation
 
-Use the left sidebar to choose General, Appearance, Clock, Weather, Cinema, Catalogs, Connections or About. Right enters the settings panel; left or Back returns to categories. Each category remembers its focused row and scroll position during the session.
+Use the left sidebar to choose General, Appearance, Clock, Weather, Connections or About. Selecting Cinema under Appearance > Background reveals Cinema and Catalogs immediately below Appearance. Switching backgrounds hides them without deleting their preferences. Right enters the settings panel; left or Back returns to categories. Each category remembers its focused row and scroll position during the session.
 
 ## Install
 

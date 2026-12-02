@@ -25,6 +25,10 @@ class MainActivity : Activity() {
     private val rememberedScroll = IntArray(categories.size)
     private val sidebarRows = mutableListOf<Button>()
     private lateinit var panel: LinearLayout
+    private lateinit var nav: LinearLayout
+    private var rebuildingNavigation=false
+    private fun cinemaEnabled()=prefs.text("background","Midnight")=="Cinema"
+    private fun visibleCategories()=if(cinemaEnabled()) listOf(0,1,4,5,2,3,6,7) else listOf(0,1,2,3,6,7)
     private var selectedRow = 0
     private val rows = mutableListOf<View>()
     private val positions=listOf("Top left","Top center","Top right","Middle left","Center","Middle right","Bottom left","Bottom center","Bottom right")
@@ -32,6 +36,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs=GlowPrefs(this)
         section = savedInstanceState?.getInt("section")?.coerceIn(0,categories.lastIndex) ?: 0
+        if(section !in visibleCategories()) section=1
         render(true)
     }
     override fun onSaveInstanceState(outState: Bundle) { outState.putInt("section",section); super.onSaveInstanceState(outState) }
@@ -42,7 +47,7 @@ class MainActivity : Activity() {
         val split=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
         root.addView(split,LinearLayout.LayoutParams(-1,0,1f))
         val navScroll=ScrollView(this).apply { isFocusable=false; isFillViewport=true }
-        val nav=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(0,0,dp(14),0) }
+        nav=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(0,0,dp(14),0) }
         navScroll.addView(nav)
         split.addView(navScroll,LinearLayout.LayoutParams(0,-1,0.30f))
         split.addView(View(this).apply { setBackgroundColor(Color.rgb(49,61,77)) },LinearLayout.LayoutParams(dp(1),-1))
@@ -53,17 +58,30 @@ class MainActivity : Activity() {
             val button=Button(this).apply {
                 id=View.generateViewId(); text=name; isAllCaps=false; textSize=18f
                 gravity=Gravity.CENTER_VERTICAL or Gravity.START; setPadding(dp(14),0,dp(8),0); setTextColor(Color.WHITE)
-                isFocusable=true; setOnFocusChangeListener { _, focused -> if(focused && section!=index) openSection(index,false) }
+                isFocusable=true; setOnFocusChangeListener { _, focused -> if(focused && !rebuildingNavigation && section!=index) openSection(index,false) }
                 setOnClickListener { if(section==index) { (rows.getOrNull(rememberedRows[section]) ?: rows.firstOrNull())?.requestFocus() } else openSection(index,true) }
             }
             sidebarRows.add(button)
-            nav.addView(button,LinearLayout.LayoutParams(-1,dp(46)).apply { bottomMargin=dp(4) })
+
         }
-        sidebarRows.forEachIndexed { i,v -> v.nextFocusUpId=sidebarRows[maxOf(0,i-1)].id; v.nextFocusDownId=sidebarRows[minOf(sidebarRows.lastIndex,i+1)].id }
+        refreshSidebar()
         root.addView(TextView(this).apply { text="LEFT / RIGHT  Switch panels     •     BACK  Return to categories"; textSize=12f; setTextColor(Color.LTGRAY); setPadding(dp(8),dp(8),0,0) })
         setContentView(root)
         openSection(section,false)
         sidebarRows[section].requestFocus()
+    }
+    private fun refreshSidebar() {
+        rebuildingNavigation=true
+        nav.removeAllViews()
+        val visible=visibleCategories()
+        visible.forEachIndexed { i,index ->
+            val button=sidebarRows[index]
+            nav.addView(button,LinearLayout.LayoutParams(-1,dp(46)).apply { bottomMargin=dp(4) })
+            button.nextFocusUpId=sidebarRows[visible[maxOf(0,i-1)]].id
+            button.nextFocusDownId=sidebarRows[visible[minOf(visible.lastIndex,i+1)]].id
+            button.background=focusBackground(index==section)
+        }
+        rebuildingNavigation=false
     }
     private fun openSection(index:Int,enter:Boolean) {
         if(::scroll.isInitialized) { rememberedRows[section]=selectedRow.coerceAtLeast(0); rememberedScroll[section]=scroll.scrollY }
@@ -102,7 +120,6 @@ class MainActivity : Activity() {
             1 -> {
         stringSetting("Background","background",listOf("Midnight","Pure black","Warm amber","Forest","Cinema"),"Midnight")
         stringSetting("Widget color","color",listOf("White","Amber","Ice blue"),"White")
-        amount("Backdrop dimming","cinemaDim",35,listOf(0,15,25,35,50,65,80))
         toggle("Text shadows","textShadow",true)
 
             }
@@ -127,6 +144,7 @@ class MainActivity : Activity() {
 
             }
             4 -> {
+        amount("Backdrop dimming","cinemaDim",35,listOf(0,15,25,35,50,65,80))
         stringSetting("Content","cinemaType",listOf("Mixed","Movies","Series"),"Mixed")
         action("Rotation interval: "+prefs.number("cinemaInterval",30)+" seconds") { val values=listOf(15,30,60,120,300); choose("Rotation interval",values.map{"$it seconds"}){prefs.put("cinemaInterval",values[it]);render()} }
         toggle("Show title and metadata","cinemaInfo",true)
@@ -153,7 +171,7 @@ class MainActivity : Activity() {
 
             }
             7 -> {
-        heading("Version 0.5.0",22f)
+        heading("Version 0.5.1",22f)
         heading("3 Hole Punch Media",18f)
         heading("github.com/chreid1973/SofaGlow",16f)
         heading("This product uses the TMDB API but is not endorsed or certified by TMDB.",16f)
@@ -213,7 +231,7 @@ class MainActivity : Activity() {
         dialog.listView?.selector=GradientDrawable().apply { setColor(Color.rgb(20,83,140)); setStroke(dp(2),Color.rgb(135,210,255)); cornerRadius=dp(6).toFloat() }
     }
     private fun toggle(label:String,key:String,default:Boolean) { body.addView(Switch(this).apply { text=label; setTextColor(Color.WHITE); isChecked=prefs.flag(key,default); setPadding(dp(16),dp(12),dp(16),dp(12)); rowStyle(this); setOnCheckedChangeListener{_,v->prefs.put(key,v)} },LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(54)).apply { bottomMargin=dp(6) }) }
-    private fun stringSetting(label:String,key:String,choices:List<String>,default:String) { action("$label: "+prefs.text(key,default)){choose(label,choices){prefs.put(key,choices[it]);render()}} }
+    private fun stringSetting(label:String,key:String,choices:List<String>,default:String) { action("$label: "+prefs.text(key,default)){choose(label,choices){prefs.put(key,choices[it]); if(key=="background") { val row=selectedRow; refreshSidebar(); selectedRow=row; rememberedRows[section]=row }; render()}} }
     private fun position(label:String,key:String,default:Int) { action("$label: "+positions[prefs.number(key,default).coerceIn(0,8)]){choose(label,positions){prefs.put(key,it);render()}} }
     private fun amount(label:String,key:String,default:Int,choices:List<Int>) { action("$label: "+prefs.number(key,default)+"%"){choose(label,choices.map{"$it%"}){prefs.put(key,choices[it]);render()}} }
 }
