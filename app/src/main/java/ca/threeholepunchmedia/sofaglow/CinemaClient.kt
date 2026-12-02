@@ -28,11 +28,12 @@ class CinemaClient {
         val c=connection("https://image.tmdb.org/t/p/"+size+path)
         return try { val bytes=c.inputStream.use{it.readBytesLimited()}; decodeArtwork(bytes) } finally { c.disconnect() }
     }
-    private fun refill(key:String,type:String) {
-        val kinds=when(type){"Movies"->listOf("movie");"Series"->listOf("tv");else->listOf("movie","tv")}
+    private fun refill(key:String,type:String,feed:String) {
+        val kinds=if(feed=="Upcoming") { if(type=="Series") emptyList() else listOf("movie") } else when(type){"Movies"->listOf("movie");"Series"->listOf("tv");else->listOf("movie","tv")}
         val list=mutableListOf<Item>()
         for(kind in kinds) {
-            val results=json("$kind/popular?language=en-US&page=$page",key).getJSONArray("results")
+            val path=when(feed){"Trending"->"trending/$kind/week";"Top rated"->"$kind/top_rated";"Upcoming"->"movie/upcoming";else->"$kind/popular"}
+            val results=json("$path?language=en-US&page=$page",key).getJSONArray("results")
             for(i in 0 until results.length()) {
                 val o=results.getJSONObject(i)
                 if(o.optBoolean("adult",false) || o.isNull("backdrop_path")) continue
@@ -80,11 +81,33 @@ class CinemaClient {
             frame.copy(genres=genreNames(detail.opt("genres")))
         }.getOrDefault(frame)
     }
-    fun next(key:String,type:String,wantLogo:Boolean,quality:String="w1280"):Frame {
-        val sig=key+":"+type
+    fun regionalCertification(frame:Frame,key:String,region:String):Frame {
+        if(region=="Provider default")return frame
+        val blank=frame.copy(certification="")
+        if(key.isBlank())return blank
+        return runCatching {
+            val media=if(frame.kind=="Movie")"movie" else "tv"
+            val id=frame.mediaId
+            val numeric=when {
+                id.matches(Regex("tmdb:[0-9]+"))->id.removePrefix("tmdb:")
+                id.matches(Regex("tt[0-9]+"))->json("find/$id?external_source=imdb_id",key).getJSONArray(if(media=="movie")"movie_results" else "tv_results").getJSONObject(0).getInt("id").toString()
+                else->return blank
+            }
+            val endpoint=if(media=="movie")"release_dates" else "content_ratings"
+            val data=json("$media/$numeric/$endpoint",key).getJSONArray("results")
+            val match=(0 until data.length()).map{data.getJSONObject(it)}.firstOrNull{it.optString("iso_3166_1")==region} ?: return blank
+            val cert=if(media=="movie"){
+                val dates=match.getJSONArray("release_dates")
+                (0 until dates.length()).map{dates.getJSONObject(it)}.sortedBy{if(it.optInt("type")==3)0 else 1}.map{it.optString("certification","").trim()}.firstOrNull{it.isNotBlank()}.orEmpty()
+            }else match.optString("rating","")
+            blank.copy(certification=cert)
+        }.getOrDefault(blank)
+    }
+    fun next(key:String,type:String,wantLogo:Boolean,quality:String="w1280",feed:String="Popular"):Frame {
+        val sig=key+":"+type+":"+feed
         if(sig!=signature){queue.clear();seen.clear();page=1;signature=sig}
         repeat(3) {
-            if(queue.isEmpty()) refill(key,type)
+            if(queue.isEmpty()) refill(key,type,feed)
             if(queue.isNotEmpty()) {
                 val item=queue.removeFirst()
                 val image=bitmap(item.backdrop,quality)

@@ -2,9 +2,9 @@
 
 A configurable ambient screensaver for Android TV, Google TV and compatible Fire OS devices.
 
-## v0.7.1 (experimental)
+## v0.8.0 (experimental)
 
-Clock and weather customization, nine widget positions, Cinema Mode with rotating TMDB movie/series artwork, optional logos and metadata, dimming and crossfade. Firestick testing confirmed through v0.2.1; v0.3.0 Cinema visually confirmed; v0.5.2 Firestick and personal catalog rendering confirmed; v0.7.1 is untested.
+Clock and weather customization, nine widget positions, Cinema Mode with rotating TMDB movie/series artwork, optional logos and metadata, dimming and crossfade. Firestick testing confirmed through v0.2.1; v0.3.0 Cinema visually confirmed; v0.5.2 Firestick and personal catalog rendering confirmed; v0.8.0 is untested.
 
 ## Settings navigation
 
@@ -39,3 +39,7 @@ Personal catalogs, trailers, mobile configuration and device compatibility testi
 ## Ratings
 
 Cinema > Ratings & Metadata supports compact original text badges and optional personal MDBList API enrichment (Connections). Scores are cached for 24 hours; missing scores are omitted. Rotten Tomatoes display is off by default pending applicable permissions; no official third-party logo assets are bundled. Runtime, genre and certification availability depends on the response. Public distribution and data usage permissions must be reviewed before stable release.
+
+## Discovery and filters
+
+Cinema-only Discovery settings offer Popular, Trending, Top rated and Upcoming (movies only), year and minimum TMDB score filters, included/excluded genres and conservative family mode. Choose a classification region under Ratings & Metadata. Regional values come from TMDB and unknown values are omitted. Family mode requires an explicit region and rejects unknown classifications; it is not a parental-control guarantee. Catalog IDs may be selected manually (one per line, blank means all). Filters apply to fallback content too. A bounded search retries when no match is found. All preferences are also editable via phone setup.

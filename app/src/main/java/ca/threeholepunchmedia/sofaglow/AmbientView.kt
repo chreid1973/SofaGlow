@@ -37,25 +37,35 @@ class AmbientView(context: Context) : View(context) {
         val type=prefs.text("cinemaType","Mixed")
         val logo=prefs.flag("cinemaLogo",true)
         val fallback=prefs.flag("catalogFallback",true)
+        val feed=prefs.text("discoveryFeed","Popular")
+        val selection=prefs.text("catalogSelection","")
         val quality=if(prefs.text("imageQuality","1280 wide")=="1280 wide") "w1280" else "original"
         val catalogTurn=source=="Personal catalogs" || (source=="Mixed sources" && (key.isBlank() || alternate))
         alternate=!alternate
         cinemaExecutor.execute {
-            val result=runCatching {
+            val enriched=runCatching {
+                var accepted:CinemaClient.Frame?=null
+                for(attempt in 0 until 5) {
+                val result=runCatching {
                 if(catalogTurn) {
-                    runCatching { catalogClient.next(urls,type,logo,key,cinemaClient,quality) }.getOrElse {
-                        if(fallback && key.isNotBlank()) cinemaClient.next(key,type,logo,quality) else throw it
+                    runCatching { catalogClient.next(urls,type,logo,key,cinemaClient,quality,selection) }.getOrElse {
+                        if(fallback && key.isNotBlank()) cinemaClient.next(key,type,logo,quality,feed) else throw it
                     }
                 } else {
-                    runCatching { cinemaClient.next(key,type,logo,quality) }.getOrElse {
-                        if(source=="Mixed sources" && urls.isNotBlank()) catalogClient.next(urls,type,logo,key,cinemaClient,quality) else throw it
+                    runCatching { cinemaClient.next(key,type,logo,quality,feed) }.getOrElse {
+                        if(source=="Mixed sources" && urls.isNotBlank()) catalogClient.next(urls,type,logo,key,cinemaClient,quality,selection) else throw it
                     }
                 }
             }
-            val enriched=result.map { frame ->
-                val needsMetadata=prefs.flag("showRatings",true)||prefs.flag("metaGenres",false)||prefs.flag("metaRuntime",false)||prefs.flag("metaCert",false)
+            val candidate=result.getOrThrow().let { frame ->
+                val needsMetadata=prefs.flag("showRatings",true)||DiscoveryOptions.needsGenres(prefs)||prefs.flag("metaRuntime",false)||prefs.flag("metaCert",false)
                 val rated=runCatching{ratingsClient.enrich(frame,if(needsMetadata) prefs.text("mdbkey","").trim() else "")}.getOrDefault(frame)
-                if(prefs.flag("metaGenres",false)) cinemaClient.withGenres(rated,key) else rated
+                val withGenres=if(DiscoveryOptions.needsGenres(prefs)) cinemaClient.withGenres(rated,key) else rated
+                if(prefs.flag("metaCert",false)||prefs.flag("familyMode",false)) cinemaClient.regionalCertification(withGenres,key,prefs.text("certRegion","Provider default")) else withGenres
+            }
+                if(DiscoveryOptions.passes(candidate,prefs)){accepted=candidate;break}
+                }
+                accepted ?: error("No matching content")
             }
             post {
                 if(attached) {
@@ -64,8 +74,8 @@ class AmbientView(context: Context) : View(context) {
                         previous=cinema; cinema=it; cinemaError=false
                         fadeStart=android.os.SystemClock.elapsedRealtime()
                     }
-                    result.onFailure { cinemaError=true }
-                    nextCinema=android.os.SystemClock.elapsedRealtime()+if(result.isSuccess) prefs.number("cinemaInterval",30)*1000L else 30000L
+                    enriched.onFailure { cinemaError=true }
+                    nextCinema=android.os.SystemClock.elapsedRealtime()+if(enriched.isSuccess) prefs.number("cinemaInterval",30)*1000L else 30000L
                     invalidate()
                 }
             }
@@ -141,7 +151,7 @@ class AmbientView(context: Context) : View(context) {
         val ls=logo?.let{minOf(w*.32f*factor/it.width,h*.11f*factor/it.height)} ?: 0f
         val lw=logo?.width?.times(ls) ?: 0f
         val lh=logo?.height?.times(ls) ?: h*.065f
-        val details=listOf(frame.year,frame.kind,frame.runtime.takeIf{prefs.flag("metaRuntime",false)}.orEmpty(),frame.genres.takeIf{prefs.flag("metaGenres",false)}.orEmpty(),frame.certification.takeIf{prefs.flag("metaCert",false)}.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")
+        val details=listOf(frame.year,frame.kind,frame.runtime.takeIf{prefs.flag("metaRuntime",false)}.orEmpty(),frame.genres.split(", ").take(3).joinToString(", ").takeIf{prefs.flag("metaGenres",false)}.orEmpty(),frame.certification.takeIf{prefs.flag("metaCert",false)}.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ")
         val entries=if(prefs.flag("showRatings",true)) RatingOptions.providers.mapNotNull{p->frame.scores[p.key]?.takeIf{prefs.flag("rating_"+p.key,p.enabled)}?.let{p to it}} else emptyList()
         val size=h*.027f*prefs.number("ratingsSize",100)/100f
         val gap=h*.012f

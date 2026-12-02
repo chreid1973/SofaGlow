@@ -34,7 +34,7 @@ jobs:
         run: gradle --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: SofaGlow-v0.7.1-debug
+          name: SofaGlow-v0.8.0-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Publish tagged APK
@@ -42,9 +42,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk SofaGlow-v0.7.1.apk
-          if gh release view v0.7.1 >/dev/null 2>&1; then
-            gh release upload v0.7.1 SofaGlow-v0.7.1.apk --clobber
+          cp app/build/outputs/apk/debug/app-debug.apk SofaGlow-v0.8.0.apk
+          if gh release view v0.8.0 >/dev/null 2>&1; then
+            gh release upload v0.8.0 SofaGlow-v0.8.0.apk --clobber
           else
-            gh release create v0.7.1 SofaGlow-v0.7.1.apk --target "$GITHUB_SHA" --title "SofaGlow v0.7.1" --notes "Fix genre parsing and add TMDB genre fallback. Debug/test APK; signing may differ between builds." --prerelease
+            gh release create v0.8.0 SofaGlow-v0.8.0.apk --target "$GITHUB_SHA" --title "SofaGlow v0.8.0" --notes "Discovery feeds, content filters, regional certifications and catalog ID selection. Debug/test APK; signing may differ between builds." --prerelease
           fi

@@ -20,7 +20,7 @@ class MainActivity : Activity() {
     private lateinit var body: LinearLayout
     private lateinit var scroll: ScrollView
     private var section = 0
-    private val categories = listOf("General","Appearance","Clock","Weather","Cinema","Catalogs","Connections","About","Ratings & Metadata")
+    private val categories = listOf("General","Appearance","Clock","Weather","Cinema","Catalogs","Connections","About","Ratings & Metadata","Discovery")
     private val rememberedRows = IntArray(categories.size)
     private val rememberedScroll = IntArray(categories.size)
     private val sidebarRows = mutableListOf<Button>()
@@ -60,7 +60,7 @@ class MainActivity : Activity() {
         }
     }
     private fun cinemaEnabled()=prefs.text("background","Midnight")=="Cinema"
-    private fun visibleCategories()=if(cinemaEnabled()) listOf(0,1,4,8,5,2,3,6,7) else listOf(0,1,2,3,6,7)
+    private fun visibleCategories()=if(cinemaEnabled()) listOf(0,1,4,9,8,5,2,3,6,7) else listOf(0,1,2,3,6,7)
     private var selectedRow = 0
     private val rows = mutableListOf<View>()
     private val positions=listOf("Top left","Top center","Top right","Middle left","Center","Middle right","Bottom left","Bottom center","Bottom right")
@@ -203,6 +203,10 @@ class MainActivity : Activity() {
             val edit=EditText(this).apply { setText(prefs.text("catalogUrls","")); hint="HTTPS manifest URLs, one per line"; minLines=3; inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD }
             showSettingsDialog(AlertDialog.Builder(this).setTitle("Catalog manifests").setView(edit).setPositiveButton("Save"){_,_->prefs.put("catalogUrls",edit.text.toString().trim());render()}.setNegativeButton("Cancel",null).create())
         }
+        action("Selected catalog IDs: "+prefs.text("catalogSelection","").lines().count{it.isNotBlank()}.let{if(it==0)"All" else it.toString()}) {
+            val edit=EditText(this).apply{setText(prefs.text("catalogSelection","")); minLines=3; hint="One catalog ID or type:id per line; blank = all"}
+            showSettingsDialog(AlertDialog.Builder(this).setTitle("Select catalog IDs").setView(edit).setPositiveButton("Save"){_,_->prefs.put("catalogSelection",edit.text.toString().trim());render()}.setNegativeButton("Cancel",null).create())
+        }
         toggle("Fallback to TMDB if catalogs fail","catalogFallback",true)
 
             }
@@ -218,6 +222,16 @@ class MainActivity : Activity() {
         }
 
             }
+            9 -> {
+        stringSetting("TMDB discovery","discoveryFeed",DiscoveryOptions.feeds,"Popular")
+        stringSetting("Earliest release year","minYear",DiscoveryOptions.years,"Any")
+        stringSetting("Latest release year","maxYear",DiscoveryOptions.years,"Any")
+        stringSetting("Minimum TMDB rating","minRating",DiscoveryOptions.scores,"Any")
+        toggle("Family-friendly mode","familyMode",false)
+        heading("Family mode requires an explicit rating region and excludes unknown classifications.",14f)
+        action("Include genres (any selected)") { genreDialog("include_","Include genres") }
+        action("Exclude genres") { genreDialog("exclude_","Exclude genres") }
+            }
             8 -> {
         toggle("Show ratings","showRatings",true)
         RatingOptions.providers.forEach{p->toggle(p.label,"rating_"+p.key,p.enabled)}
@@ -226,10 +240,11 @@ class MainActivity : Activity() {
         toggle("Runtime","metaRuntime",false)
         toggle("Genres","metaGenres",false)
         toggle("Age classification","metaCert",false)
+        stringSetting("Classification region","certRegion",DiscoveryOptions.regions,"Provider default")
         heading("Additional scores require a personal MDBList key. RT display is opt-in; use only with applicable permissions.",14f)
             }
             7 -> {
-        heading("Version 0.7.1",22f)
+        heading("Version 0.8.0",22f)
         heading("3 Hole Punch Media",18f)
         heading("github.com/chreid1973/SofaGlow",16f)
         heading("This product uses the TMDB API but is not endorsed or certified by TMDB.",16f)
@@ -286,6 +301,12 @@ class MainActivity : Activity() {
     }
     private fun action(label:String, run:()->Unit) {
         body.addView(Button(this).apply { text=label; isAllCaps=false; gravity=Gravity.CENTER_VERTICAL or Gravity.START; setPadding(dp(16),0,dp(16),0); setTextColor(Color.WHITE); rowStyle(this); setOnClickListener{ selectedRow=rows.indexOf(this); rememberedRows[section]=selectedRow; inSettings=true; run() } },LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(54)).apply { bottomMargin=dp(6) })
+    }
+    private fun genreDialog(prefix:String,title:String) {
+        val names=DiscoveryOptions.genres
+        val checked=BooleanArray(names.size){prefs.flag(prefix+names[it],false)}
+        val dialog=AlertDialog.Builder(this).setTitle(title).setMultiChoiceItems(names.toTypedArray(),checked){_,i,v->checked[i]=v}.setPositiveButton("Save"){_,_->names.forEachIndexed{i,n->prefs.put(prefix+n,checked[i])};render()}.setNegativeButton("Cancel",null).create()
+        showSettingsDialog(dialog)
     }
     private fun choose(label:String, choices:List<String>, run:(Int)->Unit) {
         val dialog=AlertDialog.Builder(this).setTitle(label).setItems(choices.toTypedArray()){_,i->run(i)}.setNegativeButton("Cancel",null).create()

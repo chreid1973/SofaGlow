@@ -78,5 +78,5 @@ internal fun genreNames(raw:Any?):String {
         is String -> raw.split(",", "|")
         else -> emptyList()
     }
-    return values.map{it.trim()}.filter{it.isNotBlank() && it!="null" && it!="[]"}.distinct().take(3).joinToString(", ")
+    return values.map{it.trim()}.filter{it.isNotBlank() && it!="null" && it!="[]"}.distinct().joinToString(", ")
 }

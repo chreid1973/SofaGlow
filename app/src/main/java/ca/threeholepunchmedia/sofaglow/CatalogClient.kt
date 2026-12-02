@@ -37,7 +37,7 @@ class CatalogClient {
     private fun json(url:String)=JSONObject(String(bytes(url,4*1024*1024),Charsets.UTF_8))
     private fun artwork(url:String)=decodeArtwork(bytes(url,24*1024*1024))
     private fun value(o:JSONObject,k:String)=o.optString(k,"").takeUnless{it=="null"}.orEmpty()
-    private fun refill(raw:String,type:String) {
+    private fun refill(raw:String,type:String,selection:String) {
         val items=linkedMapOf<String,Entry>()
         for(input in raw.lines().map{it.trim()}.filter{it.isNotBlank()}.distinct().take(8)) {
             runCatching {
@@ -53,6 +53,8 @@ class CatalogClient {
                     val extras=c.optJSONArray("extra")
                     if(extras!=null && (0 until extras.length()).any{extras.getJSONObject(it).optBoolean("isRequired",false)}) continue
                     val id=c.getString("id")
+                    val allowed=selection.lines().map{it.trim()}.filter{it.isNotBlank()}
+                    if(allowed.isNotEmpty() && id !in allowed && "$kind:$id" !in allowed)continue
                     runCatching {
                         val metas=json("$base/catalog/${Uri.encode(kind)}/${Uri.encode(id)}.json").getJSONArray("metas")
                         for(j in 0 until minOf(metas.length(),150)) {
@@ -67,10 +69,10 @@ class CatalogClient {
         items.values.shuffled().forEach{queue.add(it)}
         lastLoad=android.os.SystemClock.elapsedRealtime()
     }
-    fun next(raw:String,type:String,wantLogo:Boolean,key:String,tmdb:CinemaClient,quality:String):CinemaClient.Frame {
-        val sig=raw+":"+type
+    fun next(raw:String,type:String,wantLogo:Boolean,key:String,tmdb:CinemaClient,quality:String,selection:String=""):CinemaClient.Frame {
+        val sig=raw+":"+type+":"+selection
         if(sig!=signature || android.os.SystemClock.elapsedRealtime()-lastLoad>900000L){queue.clear();signature=sig}
-        if(queue.isEmpty())refill(raw,type)
+        if(queue.isEmpty())refill(raw,type,selection)
         repeat(minOf(queue.size,12)) {
             val entry=queue.removeFirst()
             val m=entry.meta

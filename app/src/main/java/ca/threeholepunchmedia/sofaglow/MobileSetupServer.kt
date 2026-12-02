@@ -44,7 +44,7 @@ class MobileSetupServer(private val context:Context,address:Inet4Address,
         Field("cinemaPos","Movie information position",6,(0..8).toList()),Field("logoSize","Logo size",100,sizes),
         Field("imageQuality","Backdrop quality","1280 wide",listOf("1280 wide","Original (downsampled)")),
         Field("cinemaSource","Cinema source","TMDB",listOf("TMDB","Personal catalogs","Mixed sources")),
-        Field("catalogFallback","TMDB fallback",true),Field("tmdb","TMDB credential","",secret=true),Field("catalogUrls","Catalog manifests (one per line)","",secret=true),Field("mdbkey","MDBList API key","",secret=true),Field("showRatings","Show ratings",true)) + RatingOptions.providers.map{Field("rating_"+it.key,it.label,it.enabled)} + listOf(Field("ratingsSize","Ratings size",100,sizes),Field("ratingsOpacity","Ratings opacity",100,opacity),Field("metaRuntime","Runtime",false),Field("metaGenres","Genres",false),Field("metaCert","Age classification",false))
+        Field("catalogFallback","TMDB fallback",true),Field("tmdb","TMDB credential","",secret=true),Field("catalogUrls","Catalog manifests (one per line)","",secret=true),Field("mdbkey","MDBList API key","",secret=true),Field("showRatings","Show ratings",true)) + RatingOptions.providers.map{Field("rating_"+it.key,it.label,it.enabled)} + listOf(Field("ratingsSize","Ratings size",100,sizes),Field("ratingsOpacity","Ratings opacity",100,opacity),Field("metaRuntime","Runtime",false),Field("metaGenres","Genres",false),Field("metaCert","Age classification",false),Field("certRegion","Classification region","Provider default",DiscoveryOptions.regions),Field("discoveryFeed","TMDB discovery","Popular",DiscoveryOptions.feeds),Field("minYear","Earliest release year","Any",DiscoveryOptions.years),Field("maxYear","Latest release year","Any",DiscoveryOptions.years),Field("minRating","Minimum TMDB rating","Any",DiscoveryOptions.scores),Field("familyMode","Family-friendly mode",false),Field("catalogSelection","Catalog IDs (one per line; blank = all)","")) + DiscoveryOptions.genres.map{Field("include_"+it,"Include "+it,false)} + DiscoveryOptions.genres.map{Field("exclude_"+it,"Exclude "+it,false)}
     fun start(){acceptor.execute{
         try {
             socket.soTimeout=1000
@@ -62,7 +62,7 @@ class MobileSetupServer(private val context:Context,address:Inet4Address,
     private fun html():String {
         val out=StringBuilder("""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>SofaGlow setup</title><style>body{font:16px system-ui;background:#0c111b;color:#eef4ff;margin:auto;padding:20px;max-width:720px}h1{margin-bottom:4px}label{display:block;margin:12px 0}input:not([type=checkbox]),select,textarea{display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:5px;background:#1d2633;color:white;border:1px solid #506078;border-radius:8px;font:inherit}input[type=checkbox]{width:20px;height:20px;vertical-align:middle;margin-right:8px}button{background:#14538c;color:white;border:1px solid #87d2ff;padding:14px;border-radius:8px;width:100%;font:inherit}fieldset{border:1px solid #344256;border-radius:10px;margin:16px 0;padding:14px}small{color:#a8b9ce}</style></head><body><h1>SofaGlow</h1><small>Temporary local setup. Trusted network only; HTTP is unencrypted. Existing credentials are never returned to this page.</small><form id="form">""")
         for((i,f) in fields.withIndex()){
-            val group=when(i){0->"Appearance";4->"Clock";10->"Weather";16->"Cinema";24->"Catalogs";26->"Connections";29->"Ratings & Metadata";else->null}
+            val group=when { f.key=="discoveryFeed"->"Discovery"; f.key=="include_Action"->"Include genres (any selected)";f.key=="exclude_Action"->"Exclude genres";else->when(i){0->"Appearance";4->"Clock";10->"Weather";16->"Cinema";24->"Catalogs";26->"Connections";29->"Ratings & Metadata";else->null}}
             if(group!=null){if(i>0)out.append("</fieldset>");out.append("<fieldset><legend>"+group+"</legend>")}
             val v=if(f.secret) "" else value(f)
             out.append("<label>")
@@ -73,6 +73,7 @@ class MobileSetupServer(private val context:Context,address:Inet4Address,
                     for(c in f.choices){val caption=if(f.key.endsWith("Pos"))pos[c as Int]else c.toString();out.append("<option value='"+esc(c.toString())+"' "+(if(c==v)"selected" else "")+">"+esc(caption)+"</option>")}
                     out.append("</select>")
                 }
+                f.key=="catalogSelection"->out.append(esc(f.label)+"<textarea name='catalogSelection' rows='3'>"+esc(v.toString())+"</textarea>")
                 f.key=="catalogUrls"->out.append(esc(f.label)+"<textarea name='catalogUrls' rows='4' autocomplete='off' placeholder='Leave blank to keep existing'></textarea>")
                 else->out.append(esc(f.label)+"<input name='"+f.key+"' type='"+(if(f.secret)"password" else "text")+"' autocomplete='off' value='"+esc(v.toString())+"' placeholder='"+(if(f.secret)"Leave blank to keep existing" else "")+"'>")
             }
