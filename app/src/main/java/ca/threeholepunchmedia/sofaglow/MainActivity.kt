@@ -35,7 +35,7 @@ class MainActivity : Activity() {
         body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(32),dp(20),dp(32),dp(32)) }
         scroll.addView(body)
         setContentView(scroll)
-        heading("SofaGlow  •  v0.4.0",32f)
+        heading("SofaGlow  •  v0.4.1",32f)
         action("Preview") { startActivity(Intent(this,PreviewActivity::class.java)) }
         action("System screensaver settings") { try { startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) } catch(e:Exception) { Toast.makeText(this,"Use your device launcher manager to select SofaGlow",Toast.LENGTH_LONG).show() } }
         heading("Display")

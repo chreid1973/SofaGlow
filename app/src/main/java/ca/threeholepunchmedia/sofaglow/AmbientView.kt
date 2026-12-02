@@ -99,16 +99,16 @@ class AmbientView(context: Context) : View(context) {
     }
     override fun onAttachedToWindow() { super.onAttachedToWindow(); attached=true; post(tick) }
     override fun onDetachedFromWindow() { attached=false; removeCallbacks(tick); executor.shutdownNow(); cinemaExecutor.shutdownNow(); super.onDetachedFromWindow() }
-    private fun widget(canvas: Canvas, lines: List<Pair<String,Float>>, pos: Int, scale: Float, opacity: Int, color: Int, drift: Boolean) {
+    private fun widget(canvas: Canvas, lines: List<Pair<String,Float>>, pos: Int, scale: Float, opacity: Int, color: Int, drift: Boolean, stackHeight: Float = 0f, stackOffset: Float = 0f) {
         val w=width.toFloat(); val h=height.toFloat()
         val col=pos.coerceIn(0,8)%3; val row=pos.coerceIn(0,8)/3
         val sizes=lines.map { it.second*h*scale }
-        val total=sizes.sum()+h*.015f*(lines.size-1)
+        val total=if(stackHeight>0f) stackHeight else sizes.sum()+h*.015f*(lines.size-1)
         val m=System.currentTimeMillis()/60000L
         val dx=if(drift) kotlin.math.sin(m.toDouble()).toFloat()*w*.008f else 0f
         val dy=if(drift) kotlin.math.cos(m.toDouble()).toFloat()*h*.008f else 0f
         val x=(when(col){0->w*.06f;1->w*.5f;else->w*.94f})+dx
-        var y=(when(row){0->h*.07f;1->(h-total)/2;else->h*.93f-total})+dy
+        var y=(when(row){0->h*.07f;1->(h-total)/2;else->h*.93f-total})+dy+stackOffset
         paint.textAlign=when(col){0->Paint.Align.LEFT;1->Paint.Align.CENTER;else->Paint.Align.RIGHT}
         paint.typeface=Typeface.create("sans-serif-light",Typeface.NORMAL)
         paint.color=color
@@ -162,19 +162,30 @@ class AmbientView(context: Context) : View(context) {
                 } else widget(canvas,listOf(frame.title to .055f)+details,pos,1f,100,color,drift)
             } else widget(canvas,listOf((if(prefs.text("tmdb","").isBlank() && (prefs.text("cinemaSource","TMDB")=="TMDB" || prefs.text("catalogUrls","").isBlank())) "Configure Cinema source in SofaGlow" else if(cinemaError) "Cinema unavailable · retrying" else "Loading Cinema…") to .032f),6,1f,100,color,false)
         }
-        if(prefs.flag("clock",true)) {
+        val clockVisible=prefs.flag("clock",true)
+        val weatherVisible=prefs.flag("weather",false) && prefs.text("city","").isNotBlank() && weather!=null
+        val clockPos=prefs.number("clockPos",4)
+        val weatherPos=prefs.number("weatherPos",8)
+        val stacked=clockVisible && weatherVisible && clockPos==weatherPos
+        val clockScale=prefs.number("clockSize",100)/100f
+        val weatherScale=prefs.number("weatherSize",100)/100f
+        val clockHeight=h*(.12f*clockScale+if(prefs.flag("date",true)) .035f*clockScale+.015f else 0f)
+        val weatherHeight=h*(.102f*weatherScale+.015f)
+        val stackGap=h*.035f
+        val stackHeight=if(stacked) clockHeight+stackGap+weatherHeight else 0f
+        if(clockVisible) {
             val lines=mutableListOf(SimpleDateFormat(format,Locale.getDefault()).format(now) to .12f)
             if(prefs.flag("date",true)) lines.add(SimpleDateFormat("EEEE, MMMM d",Locale.getDefault()).format(now) to .035f)
-            widget(canvas,lines,prefs.number("clockPos",4),prefs.number("clockSize",100)/100f,prefs.number("clockOpacity",100),color,drift)
+            widget(canvas,lines,clockPos,clockScale,prefs.number("clockOpacity",100),color,drift,stackHeight)
         }
-        if(prefs.flag("weather",false) && prefs.text("city","").isNotBlank() && weather!=null) {
+        if(weatherVisible) {
             val current=weather
             val lines=if(current!=null) {
                 val fahrenheit=prefs.text("units","Celsius")=="Fahrenheit"
                 val t=if(fahrenheit) current.temp*9/5+32 else current.temp
                 listOf(String.format(Locale.getDefault(),"%.0f°%s",t,if(fahrenheit)"F" else "C") to .075f, (current.place+" · "+WeatherClient.description(current.code)) to .027f)
             } else listOf((if(prefs.text("city","").isBlank()) "Set weather city in SofaGlow" else if(failed) "Weather unavailable" else "Loading weather…") to .035f)
-            widget(canvas,lines,prefs.number("weatherPos",8),prefs.number("weatherSize",100)/100f,prefs.number("weatherOpacity",100),color,drift)
+            widget(canvas,lines,weatherPos,weatherScale,prefs.number("weatherOpacity",100),color,drift,stackHeight,if(stacked) clockHeight+stackGap else 0f)
         }
     }
 }
