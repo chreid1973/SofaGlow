@@ -5,7 +5,7 @@ on:
   pull_request:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,10 +18,33 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Restore persistent signing key if configured
+        env:
+          KEYSTORE_B64: ${{ secrets.SOFAGLOW_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/sofaglow.jks"
+            echo "SOFAGLOW_KEYSTORE=$RUNNER_TEMP/sofaglow.jks" >> "$GITHUB_ENV"
+          fi
       - name: Compile debug APK
+        env:
+          SOFAGLOW_STORE_PASSWORD: ${{ secrets.SOFAGLOW_STORE_PASSWORD }}
+          SOFAGLOW_KEY_ALIAS: ${{ secrets.SOFAGLOW_KEY_ALIAS }}
+          SOFAGLOW_KEY_PASSWORD: ${{ secrets.SOFAGLOW_KEY_PASSWORD }}
         run: gradle --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: SofaGlow-v0.2.1-debug
+          name: SofaGlow-v0.3.0-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Publish tagged APK
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk SofaGlow-v0.3.0.apk
+          if gh release view v0.3.0 >/dev/null 2>&1; then
+            gh release upload v0.3.0 SofaGlow-v0.3.0.apk --clobber
+          else
+            gh release create v0.3.0 SofaGlow-v0.3.0.apk --target "$GITHUB_SHA" --title "SofaGlow v0.3.0" --notes "Experimental Cinema Mode. Configure a TMDB credential in settings. Debug/test APK; signing may differ between builds." --prerelease
+          fi

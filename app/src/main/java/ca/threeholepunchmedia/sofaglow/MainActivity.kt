@@ -35,7 +35,7 @@ class MainActivity : Activity() {
         body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(32),dp(20),dp(32),dp(32)) }
         scroll.addView(body)
         setContentView(scroll)
-        heading("SofaGlow  •  v0.2.1",32f)
+        heading("SofaGlow  •  v0.3.0",32f)
         action("Preview") { startActivity(Intent(this,PreviewActivity::class.java)) }
         action("System screensaver settings") { try { startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) } catch(e:Exception) { Toast.makeText(this,"Use your device launcher manager to select SofaGlow",Toast.LENGTH_LONG).show() } }
         heading("Display")
@@ -46,7 +46,7 @@ class MainActivity : Activity() {
                 render()
             }
         }
-        stringSetting("Background","background",listOf("Midnight","Pure black","Warm amber","Forest"),"Midnight")
+        stringSetting("Background","background",listOf("Midnight","Pure black","Warm amber","Forest","Cinema"),"Midnight")
         stringSetting("Widget color","color",listOf("White","Amber","Ice blue"),"White")
         toggle("Pixel shifting","drift",true)
         heading("Clock")
@@ -65,6 +65,19 @@ class MainActivity : Activity() {
         position("Weather position","weatherPos",8)
         amount("Weather size","weatherSize",100,listOf(50,75,100,125,150))
         amount("Weather opacity","weatherOpacity",100,listOf(25,50,75,100))
+        heading("Cinema")
+        action("TMDB API credential: "+if(prefs.text("tmdb","").isBlank()) "Not set" else "Configured") {
+            val edit=EditText(this).apply { setSingleLine(); inputType=129; setText(prefs.text("tmdb","")); hint="API read access token or v3 key" }
+            AlertDialog.Builder(this).setTitle("TMDB API credential").setView(edit).setPositiveButton("Save"){_,_->prefs.put("tmdb",edit.text.toString().trim());render()}.setNegativeButton("Cancel",null).show()
+        }
+        stringSetting("Content","cinemaType",listOf("Mixed","Movies","Series"),"Mixed")
+        action("Rotation interval: "+prefs.number("cinemaInterval",30)+" seconds") { val values=listOf(15,30,60,120,300); choose("Rotation interval",values.map{"$it seconds"}){prefs.put("cinemaInterval",values[it]);render()} }
+        amount("Backdrop dimming","cinemaDim",35,listOf(0,15,25,35,50,65,80))
+        toggle("Show title and metadata","cinemaInfo",true)
+        toggle("Prefer official title logos","cinemaLogo",true)
+        position("Movie information position","cinemaPos",6)
+        heading("Enable Cinema using Display > Background. TMDB account credential required.",14f)
+        heading("This product uses the TMDB API but is not endorsed or certified by TMDB.",14f)
         heading("Weather data: Open-Meteo",14f)
         val target = rows.getOrNull(selectedRow) ?: rows.firstOrNull()
         scroll.post { target?.requestFocus(); scroll.scrollTo(0,oldY) }

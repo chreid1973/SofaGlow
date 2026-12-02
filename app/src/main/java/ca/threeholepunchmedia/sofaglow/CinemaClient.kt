@@ -1,0 +1,73 @@
+package ca.threeholepunchmedia.sofaglow
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import org.json.JSONObject
+import java.net.URL
+import java.net.URLEncoder
+import javax.net.ssl.HttpsURLConnection
+import java.util.Locale
+
+class CinemaClient {
+    data class Item(val id:Int,val kind:String,val title:String,val year:String,val rating:String,val backdrop:String)
+    data class Frame(val image:Bitmap,val logo:Bitmap?,val title:String,val year:String,val kind:String,val rating:String)
+    private val queue=java.util.ArrayDeque<Item>()
+    private val seen=mutableSetOf<String>()
+    private var signature=""
+    private var page=1
+    private fun connection(url:String):HttpsURLConnection=(URL(url).openConnection() as HttpsURLConnection).apply { connectTimeout=10000; readTimeout=15000 }
+    private fun json(path:String,key:String):JSONObject {
+        val v3=key.length==32 && key.all { it in "0123456789abcdefABCDEF" }
+        val suffix=if(v3) (if(path.contains("?")) "&" else "?")+"api_key="+URLEncoder.encode(key,"UTF-8") else ""
+        val c=connection("https://api.themoviedb.org/3/"+path+suffix)
+        if(!v3) c.setRequestProperty("Authorization","Bearer "+key)
+        c.setRequestProperty("Accept","application/json")
+        return try { c.inputStream.bufferedReader().use{JSONObject(it.readText())} } finally { c.disconnect() }
+    }
+    private fun bitmap(path:String,size:String):Bitmap {
+        require(path.startsWith("/") && !path.contains(".."))
+        val c=connection("https://image.tmdb.org/t/p/"+size+path)
+        return try { c.inputStream.use{BitmapFactory.decodeStream(it) ?: error("Invalid image")} } finally { c.disconnect() }
+    }
+    private fun refill(key:String,type:String) {
+        val kinds=when(type){"Movies"->listOf("movie");"Series"->listOf("tv");else->listOf("movie","tv")}
+        val list=mutableListOf<Item>()
+        for(kind in kinds) {
+            val results=json("$kind/popular?language=en-US&page=$page",key).getJSONArray("results")
+            for(i in 0 until results.length()) {
+                val o=results.getJSONObject(i)
+                if(o.optBoolean("adult",false) || o.isNull("backdrop_path")) continue
+                val path=o.optString("backdrop_path","")
+                if(!path.startsWith("/")) continue
+                val id=o.getInt("id")
+                if("$kind:$id" in seen) continue
+                val title=o.optString(if(kind=="movie")"title" else "name")
+                if(title.isBlank()) continue
+                val year=o.optString(if(kind=="movie")"release_date" else "first_air_date").take(4)
+                list.add(Item(id,kind,title,year,String.format(Locale.US,"%.1f",o.optDouble("vote_average",0.0)),path))
+            }
+        }
+        page=page%10+1
+        if(list.isEmpty()) { seen.clear(); return }
+        list.shuffled().forEach{queue.add(it)}
+    }
+    fun next(key:String,type:String,wantLogo:Boolean):Frame {
+        val sig=key+":"+type
+        if(sig!=signature){queue.clear();seen.clear();page=1;signature=sig}
+        repeat(3) {
+            if(queue.isEmpty()) refill(key,type)
+            if(queue.isNotEmpty()) {
+                val item=queue.removeFirst()
+                val image=bitmap(item.backdrop,"w1280")
+                seen.add("${item.kind}:${item.id}")
+                val logo=if(wantLogo) runCatching {
+                    val logos=json("${item.kind}/${item.id}/images?include_image_language=en,null",key).getJSONArray("logos")
+                    val candidates=(0 until logos.length()).map{logos.getJSONObject(it)}.filter{it.optString("file_path").endsWith(".png",true)}
+                    val best=candidates.sortedWith(compareByDescending<JSONObject>{it.optString("iso_639_1")=="en"}.thenByDescending{it.optDouble("vote_average")}).firstOrNull()
+                    best?.let{bitmap(it.getString("file_path"),"w500")}
+                }.getOrNull() else null
+                return Frame(image,logo,item.title,item.year,if(item.kind=="movie")"Movie" else "Series",item.rating)
+            }
+        }
+        error("No available backdrops")
+    }
+}

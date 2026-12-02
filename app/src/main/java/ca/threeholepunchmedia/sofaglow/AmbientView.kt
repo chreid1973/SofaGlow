@@ -16,6 +16,53 @@ class AmbientView(context: Context) : View(context) {
     private var lastFetch = 0L
     private var failed = false
     private var attached = false
+    private val cinemaExecutor = Executors.newSingleThreadExecutor()
+    private var cinema: CinemaClient.Frame? = null
+    private var previous: CinemaClient.Frame? = null
+    private var cinemaBusy = false
+    private var cinemaError = false
+    private var nextCinema = 0L
+    private var fadeStart = 0L
+    private val cinemaClient = CinemaClient()
+    private fun updateCinema() {
+        if(prefs.text("background","Midnight")!="Cinema" || cinemaBusy || android.os.SystemClock.elapsedRealtime()<nextCinema) return
+        val key=prefs.text("tmdb","").trim()
+        if(key.isEmpty()) return
+        cinemaBusy=true
+        val type=prefs.text("cinemaType","Mixed")
+        val logo=prefs.flag("cinemaLogo",true)
+        cinemaExecutor.execute {
+            val result=runCatching { cinemaClient.next(key,type,logo) }
+            post {
+                if(attached) {
+                    cinemaBusy=false
+                    result.onSuccess {
+                        previous=cinema; cinema=it; cinemaError=false
+                        fadeStart=android.os.SystemClock.elapsedRealtime()
+                    }
+                    result.onFailure { cinemaError=true }
+                    nextCinema=android.os.SystemClock.elapsedRealtime()+if(result.isSuccess) prefs.number("cinemaInterval",30)*1000L else 30000L
+                    invalidate()
+                }
+            }
+        }
+    }
+    private fun backdrop(canvas:Canvas, image:Bitmap, alpha:Int) {
+        val w=width.toFloat(); val h=height.toFloat()
+        val scale=maxOf(w/image.width,h/image.height)
+        val iw=image.width*scale; val ih=image.height*scale
+        paint.color=Color.WHITE; paint.alpha=alpha; paint.isFilterBitmap=true
+        canvas.drawBitmap(image,null,RectF((w-iw)/2,(h-ih)/2,(w+iw)/2,(h+ih)/2),paint)
+        paint.alpha=255
+    }
+    private fun drawCinema(canvas:Canvas) {
+        val frame=cinema ?: return
+        val progress=((android.os.SystemClock.elapsedRealtime()-fadeStart)/1200f).coerceIn(0f,1f)
+        previous?.let { if(progress<1f) backdrop(canvas,it.image,255) }
+        backdrop(canvas,frame.image,(progress*255).toInt())
+        canvas.drawColor(Color.argb(prefs.number("cinemaDim",35).coerceIn(0,100)*255/100,0,0,0))
+        if(progress<1f) postInvalidateOnAnimation() else previous=null
+    }
     private val tick = object : Runnable {
         override fun run() {
             if (!attached) return
@@ -27,12 +74,13 @@ class AmbientView(context: Context) : View(context) {
                     post { if (attached) { result.onSuccess { weather=it; failed=false }; result.onFailure { failed=true }; invalidate() } }
                 }
             }
+            updateCinema()
             invalidate()
             postDelayed(this,1000L)
         }
     }
     override fun onAttachedToWindow() { super.onAttachedToWindow(); attached=true; post(tick) }
-    override fun onDetachedFromWindow() { attached=false; removeCallbacks(tick); executor.shutdownNow(); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { attached=false; removeCallbacks(tick); executor.shutdownNow(); cinemaExecutor.shutdownNow(); super.onDetachedFromWindow() }
     private fun widget(canvas: Canvas, lines: List<Pair<String,Float>>, pos: Int, scale: Float, opacity: Int, color: Int, drift: Boolean) {
         val w=width.toFloat(); val h=height.toFloat()
         val col=pos.coerceIn(0,8)%3; val row=pos.coerceIn(0,8)/3
@@ -68,10 +116,30 @@ class AmbientView(context: Context) : View(context) {
             paint.shader=RadialGradient(w*.55f,h*.65f,w*.75f,intArrayOf(shade,Color.rgb(7,10,16),Color.BLACK),null,Shader.TileMode.CLAMP)
             canvas.drawRect(0f,0f,w,h,paint); paint.shader=null
         }
+        val cinemaMode=prefs.text("background","Midnight")=="Cinema"
+        if(cinemaMode) drawCinema(canvas)
         val now=Date()
         val format=when(prefs.text("format","System")){"12-hour"->"h:mm a";"24-hour"->"HH:mm";else->if(DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"}
         val color=when(prefs.text("color","White")){"Amber"->Color.rgb(241,192,121);"Ice blue"->Color.rgb(170,211,245);else->Color.rgb(230,234,240)}
         val drift=prefs.flag("drift",true)
+        if(cinemaMode && prefs.flag("cinemaInfo",true)) {
+            val frame=cinema
+            if(frame!=null) {
+                val pos=prefs.number("cinemaPos",6)
+                val logo=frame.logo
+                val details=listOf((frame.year+" · "+frame.kind+" · TMDB "+frame.rating) to .027f)
+                if(logo!=null && prefs.flag("cinemaLogo",true)) {
+                    val maxW=w*.32f; val maxH=h*.11f
+                    val scale=minOf(maxW/logo.width,maxH/logo.height)
+                    val lw=logo.width*scale; val lh=logo.height*scale
+                    val x=when(pos%3){0->w*.06f;1->(w-lw)/2;else->w*.94f-lw}
+                    val y=when(pos/3){0->h*.07f;1->h*.39f;else->h*.78f}
+                    paint.color=Color.WHITE; paint.alpha=255; paint.isFilterBitmap=true
+                    canvas.drawBitmap(logo,null,RectF(x,y,x+lw,y+lh),paint)
+                    widget(canvas,details,pos,1f,100,color,false)
+                } else widget(canvas,listOf(frame.title to .055f)+details,pos,1f,100,color,drift)
+            } else widget(canvas,listOf((if(prefs.text("tmdb","").isBlank()) "Set TMDB credential in SofaGlow" else if(cinemaError) "Cinema unavailable · retrying" else "Loading Cinema…") to .032f),6,1f,100,color,false)
+        }
         if(prefs.flag("clock",true)) {
             val lines=mutableListOf(SimpleDateFormat(format,Locale.getDefault()).format(now) to .12f)
             if(prefs.flag("date",true)) lines.add(SimpleDateFormat("EEEE, MMMM d",Locale.getDefault()).format(now) to .035f)
