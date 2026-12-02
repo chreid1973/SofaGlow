@@ -35,7 +35,7 @@ class MainActivity : Activity() {
         body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(32),dp(20),dp(32),dp(32)) }
         scroll.addView(body)
         setContentView(scroll)
-        heading("SofaGlow  •  v0.3.0",32f)
+        heading("SofaGlow  •  v0.4.0",32f)
         action("Preview") { startActivity(Intent(this,PreviewActivity::class.java)) }
         action("System screensaver settings") { try { startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) } catch(e:Exception) { Toast.makeText(this,"Use your device launcher manager to select SofaGlow",Toast.LENGTH_LONG).show() } }
         heading("Display")
@@ -76,7 +76,17 @@ class MainActivity : Activity() {
         toggle("Show title and metadata","cinemaInfo",true)
         toggle("Prefer official title logos","cinemaLogo",true)
         position("Movie information position","cinemaPos",6)
-        heading("Enable Cinema using Display > Background. TMDB account credential required.",14f)
+        heading("Personal catalogs")
+        stringSetting("Cinema source","cinemaSource",listOf("TMDB","Personal catalogs","Mixed sources"),"TMDB")
+        action("Catalog manifests: "+prefs.text("catalogUrls","").lines().count{it.isNotBlank()}+" configured") {
+            val edit=EditText(this).apply { setText(prefs.text("catalogUrls","")); hint="HTTPS manifest URLs, one per line"; minLines=3; inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD }
+            AlertDialog.Builder(this).setTitle("Catalog manifests").setView(edit).setPositiveButton("Save"){_,_->prefs.put("catalogUrls",edit.text.toString().trim());render()}.setNegativeButton("Cancel",null).show()
+        }
+        toggle("Fallback to TMDB if catalogs fail","catalogFallback",true)
+        toggle("Text shadows","textShadow",true)
+        amount("Title logo size","logoSize",100,listOf(50,75,100,125,150))
+        stringSetting("TMDB backdrop quality","imageQuality",listOf("1280 wide","Original (downsampled)"),"1280 wide")
+        heading("Enable Cinema using Display > Background. Catalogs can supply their own artwork; TMDB credentials enrich missing artwork.",14f)
         heading("This product uses the TMDB API but is not endorsed or certified by TMDB.",14f)
         heading("Weather data: Open-Meteo",14f)
         val target = rows.getOrNull(selectedRow) ?: rows.firstOrNull()

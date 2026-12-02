@@ -24,15 +24,33 @@ class AmbientView(context: Context) : View(context) {
     private var nextCinema = 0L
     private var fadeStart = 0L
     private val cinemaClient = CinemaClient()
+    private val catalogClient = CatalogClient() 
+    private var alternate = false
     private fun updateCinema() {
         if(prefs.text("background","Midnight")!="Cinema" || cinemaBusy || android.os.SystemClock.elapsedRealtime()<nextCinema) return
         val key=prefs.text("tmdb","").trim()
-        if(key.isEmpty()) return
+        val source=prefs.text("cinemaSource","TMDB")
+        val urls=prefs.text("catalogUrls","")
+        if(key.isEmpty() && (source=="TMDB" || urls.isBlank())) return
         cinemaBusy=true
         val type=prefs.text("cinemaType","Mixed")
         val logo=prefs.flag("cinemaLogo",true)
+        val fallback=prefs.flag("catalogFallback",true)
+        val quality=if(prefs.text("imageQuality","1280 wide")=="1280 wide") "w1280" else "original"
+        val catalogTurn=source=="Personal catalogs" || (source=="Mixed sources" && (key.isBlank() || alternate))
+        alternate=!alternate
         cinemaExecutor.execute {
-            val result=runCatching { cinemaClient.next(key,type,logo) }
+            val result=runCatching {
+                if(catalogTurn) {
+                    runCatching { catalogClient.next(urls,type,logo,key,cinemaClient,quality) }.getOrElse {
+                        if(fallback && key.isNotBlank()) cinemaClient.next(key,type,logo,quality) else throw it
+                    }
+                } else {
+                    runCatching { cinemaClient.next(key,type,logo,quality) }.getOrElse {
+                        if(source=="Mixed sources" && urls.isNotBlank()) catalogClient.next(urls,type,logo,key,cinemaClient,quality) else throw it
+                    }
+                }
+            }
             post {
                 if(attached) {
                     cinemaBusy=false
@@ -101,7 +119,9 @@ class AmbientView(context: Context) : View(context) {
             val measured=paint.measureText(line.first)
             if(measured>available) paint.textSize*=available/measured
             y+=sizes[i]
+            if(prefs.flag("textShadow",true)) paint.setShadowLayer(h*.004f,0f,h*.002f,Color.BLACK)
             canvas.drawText(line.first,x,y-paint.descent(),paint)
+            paint.clearShadowLayer()
             y+=h*.015f
         }
         paint.alpha=255
@@ -127,25 +147,27 @@ class AmbientView(context: Context) : View(context) {
             if(frame!=null) {
                 val pos=prefs.number("cinemaPos",6)
                 val logo=frame.logo
-                val details=listOf((frame.year+" · "+frame.kind+" · TMDB "+frame.rating) to .027f)
+                val details=listOf(listOf(frame.year,frame.kind,frame.rating.takeIf{it.isNotBlank()}?.let{frame.ratingSource+" "+it}.orEmpty()).filter{it.isNotBlank()}.joinToString(" · ") to .027f)
                 if(logo!=null && prefs.flag("cinemaLogo",true)) {
-                    val maxW=w*.32f; val maxH=h*.11f
+                    val factor=prefs.number("logoSize",100)/100f; val maxW=w*.32f*factor; val maxH=h*.11f*factor
                     val scale=minOf(maxW/logo.width,maxH/logo.height)
                     val lw=logo.width*scale; val lh=logo.height*scale
                     val x=when(pos%3){0->w*.06f;1->(w-lw)/2;else->w*.94f-lw}
-                    val y=when(pos/3){0->h*.07f;1->h*.39f;else->h*.78f}
+                    val y=when(pos/3){0->h*.07f;1->(h-lh)/2-h*.03f;else->h*.90f-lh}
                     paint.color=Color.WHITE; paint.alpha=255; paint.isFilterBitmap=true
                     canvas.drawBitmap(logo,null,RectF(x,y,x+lw,y+lh),paint)
-                    widget(canvas,details,pos,1f,100,color,false)
+                    paint.textSize=h*.027f; paint.color=color; paint.typeface=Typeface.create("sans-serif-light",Typeface.NORMAL); paint.textAlign=when(pos%3){0->Paint.Align.LEFT;1->Paint.Align.CENTER;else->Paint.Align.RIGHT}
+                    if(prefs.flag("textShadow",true)) paint.setShadowLayer(h*.004f,0f,h*.002f,Color.BLACK)
+                    canvas.drawText(details[0].first,when(pos%3){0->w*.06f;1->w*.5f;else->w*.94f},y+lh+h*.032f,paint); paint.clearShadowLayer()
                 } else widget(canvas,listOf(frame.title to .055f)+details,pos,1f,100,color,drift)
-            } else widget(canvas,listOf((if(prefs.text("tmdb","").isBlank()) "Set TMDB credential in SofaGlow" else if(cinemaError) "Cinema unavailable · retrying" else "Loading Cinema…") to .032f),6,1f,100,color,false)
+            } else widget(canvas,listOf((if(prefs.text("tmdb","").isBlank() && (prefs.text("cinemaSource","TMDB")=="TMDB" || prefs.text("catalogUrls","").isBlank())) "Configure Cinema source in SofaGlow" else if(cinemaError) "Cinema unavailable · retrying" else "Loading Cinema…") to .032f),6,1f,100,color,false)
         }
         if(prefs.flag("clock",true)) {
             val lines=mutableListOf(SimpleDateFormat(format,Locale.getDefault()).format(now) to .12f)
             if(prefs.flag("date",true)) lines.add(SimpleDateFormat("EEEE, MMMM d",Locale.getDefault()).format(now) to .035f)
             widget(canvas,lines,prefs.number("clockPos",4),prefs.number("clockSize",100)/100f,prefs.number("clockOpacity",100),color,drift)
         }
-        if(prefs.flag("weather",false)) {
+        if(prefs.flag("weather",false) && prefs.text("city","").isNotBlank() && weather!=null) {
             val current=weather
             val lines=if(current!=null) {
                 val fahrenheit=prefs.text("units","Celsius")=="Fahrenheit"

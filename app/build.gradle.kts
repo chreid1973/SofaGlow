@@ -6,8 +6,8 @@ android {
         applicationId = "ca.threeholepunchmedia.sofaglow"
         minSdk = 23
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.3.0"
+        versionCode = 5
+        versionName = "0.4.0"
     }
     val signingPath = System.getenv("SOFAGLOW_KEYSTORE")
     if (!signingPath.isNullOrBlank()) {

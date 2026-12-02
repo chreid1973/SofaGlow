@@ -9,7 +9,7 @@ import java.util.Locale
 
 class CinemaClient {
     data class Item(val id:Int,val kind:String,val title:String,val year:String,val rating:String,val backdrop:String)
-    data class Frame(val image:Bitmap,val logo:Bitmap?,val title:String,val year:String,val kind:String,val rating:String)
+    data class Frame(val image:Bitmap,val logo:Bitmap?,val title:String,val year:String,val kind:String,val rating:String,val ratingSource:String="TMDB")
     private val queue=java.util.ArrayDeque<Item>()
     private val seen=mutableSetOf<String>()
     private var signature=""
@@ -26,7 +26,7 @@ class CinemaClient {
     private fun bitmap(path:String,size:String):Bitmap {
         require(path.startsWith("/") && !path.contains(".."))
         val c=connection("https://image.tmdb.org/t/p/"+size+path)
-        return try { c.inputStream.use{BitmapFactory.decodeStream(it) ?: error("Invalid image")} } finally { c.disconnect() }
+        return try { val bytes=c.inputStream.use{it.readBytesLimited()}; decodeArtwork(bytes) } finally { c.disconnect() }
     }
     private fun refill(key:String,type:String) {
         val kinds=when(type){"Movies"->listOf("movie");"Series"->listOf("tv");else->listOf("movie","tv")}
@@ -50,14 +50,30 @@ class CinemaClient {
         if(list.isEmpty()) { seen.clear(); return }
         list.shuffled().forEach{queue.add(it)}
     }
-    fun next(key:String,type:String,wantLogo:Boolean):Frame {
+    fun enrich(key:String,kind:String,id:String,wantLogo:Boolean,quality:String):Frame {
+        val media=if(kind=="movie") "movie" else "tv"
+        val o=if(id.startsWith("tt")) {
+            val result=json("find/$id?external_source=imdb_id",key).getJSONArray(if(media=="movie")"movie_results" else "tv_results")
+            result.getJSONObject(0)
+        } else json("$media/"+id.removePrefix("tmdb:"),key)
+        val numeric=o.getInt("id")
+        val path=o.getString("backdrop_path")
+        val image=bitmap(path,quality)
+        val logo=if(wantLogo) runCatching {
+            val logos=json("$media/$numeric/images?include_image_language=en,null",key).getJSONArray("logos")
+            val best=(0 until logos.length()).map{logos.getJSONObject(it)}.filter{it.optString("file_path").endsWith(".png",true)}.sortedByDescending{it.optString("iso_639_1")=="en"}.firstOrNull()
+            best?.let{bitmap(it.getString("file_path"),"w500")}
+        }.getOrNull() else null
+        return Frame(image,logo,o.optString(if(media=="movie")"title" else "name"),o.optString(if(media=="movie")"release_date" else "first_air_date").take(4),if(media=="movie")"Movie" else "Series",String.format(Locale.US,"%.1f",o.optDouble("vote_average",0.0)))
+    }
+    fun next(key:String,type:String,wantLogo:Boolean,quality:String="w1280"):Frame {
         val sig=key+":"+type
         if(sig!=signature){queue.clear();seen.clear();page=1;signature=sig}
         repeat(3) {
             if(queue.isEmpty()) refill(key,type)
             if(queue.isNotEmpty()) {
                 val item=queue.removeFirst()
-                val image=bitmap(item.backdrop,"w1280")
+                val image=bitmap(item.backdrop,quality)
                 seen.add("${item.kind}:${item.id}")
                 val logo=if(wantLogo) runCatching {
                     val logos=json("${item.kind}/${item.id}/images?include_image_language=en,null",key).getJSONArray("logos")
