@@ -67,7 +67,16 @@ class RatingsClient(context:Context) {
             else scores[source]=String.format(Locale.US,"%.0f",n)+(if(source=="tomatoes"||source=="popcorn"||source=="trakt")"%" else "")
         }
         val runtime=data.optInt("runtime",0).takeIf{it>0}?.let{"${it/60}h ${it%60}m"}.orEmpty()
-        val genres=data.optJSONArray("genres")?.let{a->(0 until a.length()).mapNotNull{i->val g=a.opt(i);when(g){is JSONObject->string(g,"name").ifBlank{null};is String->g;else->null}}.take(2).joinToString(", ")}.orEmpty()
-        return frame.copy(scores=scores,runtime=runtime,genres=genres,certification=string(data,"certification"))
+        val genres=genreNames(data.opt("genres")).ifBlank{genreNames(data.opt("genre"))}.ifBlank{frame.genres}
+        return frame.copy(scores=scores,runtime=runtime.ifBlank{frame.runtime},genres=genres,certification=string(data,"certification").ifBlank{frame.certification})
     }
+}
+
+internal fun genreNames(raw:Any?):String {
+    val values=when(raw){
+        is org.json.JSONArray -> (0 until raw.length()).mapNotNull{i->when(val v=raw.opt(i)){is JSONObject->listOf("name","genre","title").map{v.optString(it,"")}.firstOrNull{it.isNotBlank() && it!="null"};is String->v;else->null}}
+        is String -> raw.split(",", "|")
+        else -> emptyList()
+    }
+    return values.map{it.trim()}.filter{it.isNotBlank() && it!="null" && it!="[]"}.distinct().take(3).joinToString(", ")
 }

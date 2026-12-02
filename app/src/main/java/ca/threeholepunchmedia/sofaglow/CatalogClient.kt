@@ -83,7 +83,7 @@ class CatalogClient {
                 if(bg.startsWith("https://")) {
                     val image=artwork(bg)
                     val logo=if(wantLogo && field("logo").startsWith("https://"))runCatching{artwork(field("logo"))}.getOrNull() else null
-                    CinemaClient.Frame(image,logo,field("name").ifBlank{id},field("releaseInfo").ifBlank{field("year")},if(entry.kind=="movie")"Movie" else "Series",field("imdbRating"),"IMDb",mediaId=id)
+                    CinemaClient.Frame(image,logo,field("name").ifBlank{id},field("releaseInfo").ifBlank{field("year")},if(entry.kind=="movie")"Movie" else "Series",field("imdbRating"),"IMDb",mediaId=id,genres=genreNames(full.opt("genres")).ifBlank{genreNames(m.opt("genres"))}.ifBlank{genreNames(full.opt("genre"))})
                 } else {
                     require(key.isNotBlank() && (id.matches(Regex("tt[0-9]+")) || id.matches(Regex("tmdb:[0-9]+"))))
                     tmdb.enrich(key,entry.kind,id,wantLogo,quality)

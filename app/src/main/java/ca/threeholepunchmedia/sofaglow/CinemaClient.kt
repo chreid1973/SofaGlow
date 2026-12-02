@@ -66,6 +66,20 @@ class CinemaClient {
         }.getOrNull() else null
         return Frame(image,logo,o.optString(if(media=="movie")"title" else "name"),o.optString(if(media=="movie")"release_date" else "first_air_date").take(4),if(media=="movie")"Movie" else "Series",String.format(Locale.US,"%.1f",o.optDouble("vote_average",0.0)),mediaId="tmdb:$numeric")
     }
+    fun withGenres(frame:Frame,key:String):Frame {
+        if(frame.genres.isNotBlank() || key.isBlank())return frame
+        val media=if(frame.kind=="Movie")"movie" else "tv"
+        val id=frame.mediaId
+        return runCatching {
+            val numeric=when {
+                id.matches(Regex("tmdb:[0-9]+"))->id.removePrefix("tmdb:")
+                id.matches(Regex("tt[0-9]+"))->json("find/$id?external_source=imdb_id",key).getJSONArray(if(media=="movie")"movie_results" else "tv_results").getJSONObject(0).getInt("id").toString()
+                else->return frame
+            }
+            val detail=json("$media/$numeric?language=en-US",key)
+            frame.copy(genres=genreNames(detail.opt("genres")))
+        }.getOrDefault(frame)
+    }
     fun next(key:String,type:String,wantLogo:Boolean,quality:String="w1280"):Frame {
         val sig=key+":"+type
         if(sig!=signature){queue.clear();seen.clear();page=1;signature=sig}

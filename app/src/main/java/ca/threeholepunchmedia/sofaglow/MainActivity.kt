@@ -229,7 +229,7 @@ class MainActivity : Activity() {
         heading("Additional scores require a personal MDBList key. RT display is opt-in; use only with applicable permissions.",14f)
             }
             7 -> {
-        heading("Version 0.7.0",22f)
+        heading("Version 0.7.1",22f)
         heading("3 Hole Punch Media",18f)
         heading("github.com/chreid1973/SofaGlow",16f)
         heading("This product uses the TMDB API but is not endorsed or certified by TMDB.",16f)

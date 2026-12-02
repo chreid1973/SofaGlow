@@ -52,7 +52,11 @@ class AmbientView(context: Context) : View(context) {
                     }
                 }
             }
-            val enriched=result.map { frame -> ratingsClient.enrich(frame,if(prefs.flag("showRatings",true)) prefs.text("mdbkey","").trim() else "") }
+            val enriched=result.map { frame ->
+                val needsMetadata=prefs.flag("showRatings",true)||prefs.flag("metaGenres",false)||prefs.flag("metaRuntime",false)||prefs.flag("metaCert",false)
+                val rated=runCatching{ratingsClient.enrich(frame,if(needsMetadata) prefs.text("mdbkey","").trim() else "")}.getOrDefault(frame)
+                if(prefs.flag("metaGenres",false)) cinemaClient.withGenres(rated,key) else rated
+            }
             post {
                 if(attached) {
                     cinemaBusy=false
