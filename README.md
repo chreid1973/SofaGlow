@@ -2,9 +2,9 @@
 
 A configurable ambient screensaver for Android TV, Google TV and compatible Fire OS devices.
 
-## v0.8.0 (experimental)
+## v0.9.0 (experimental)
 
-Clock and weather customization, nine widget positions, Cinema Mode with rotating TMDB movie/series artwork, optional logos and metadata, dimming and crossfade. Firestick testing confirmed through v0.2.1; v0.3.0 Cinema visually confirmed; v0.5.2 Firestick and personal catalog rendering confirmed; v0.8.0 is untested.
+Clock and weather customization, nine widget positions, Cinema Mode with rotating TMDB movie/series artwork, optional logos and metadata, dimming and crossfade. Firestick testing confirmed through v0.2.1; v0.3.0 Cinema visually confirmed; v0.5.2 Firestick and personal catalog rendering confirmed; v0.9.0 is untested.
 
 ## Settings navigation
 
@@ -43,3 +43,7 @@ Cinema > Ratings & Metadata supports compact original text badges and optional p
 ## Discovery and filters
 
 Cinema-only Discovery settings offer Popular, Trending, Top rated and Upcoming (movies only), year and minimum TMDB score filters, included/excluded genres and conservative family mode. Choose a classification region under Ratings & Metadata. Regional values come from TMDB and unknown values are omitted. Family mode requires an explicit region and rejects unknown classifications; it is not a parental-control guarantee. Catalog IDs may be selected manually (one per line, blank means all). Filters apply to fallback content too. A bounded search retries when no match is found. All preferences are also editable via phone setup.
+
+## Visual effects
+
+Optional weather glyphs and animations, slow backdrop zoom, local widget gradients and independent metadata size. Widgets sharing an anchor stack in clock, weather, movie order; oversized groups scale down. Phone settings use collapsible groups. Effects are off by default except the static weather icon. Different-anchor collisions are not automatically resolved. Device testing is pending.

@@ -164,6 +164,8 @@ class MainActivity : Activity() {
         stringSetting("Background","background",listOf("Midnight","Pure black","Warm amber","Forest","Cinema"),"Midnight")
         stringSetting("Widget color","color",listOf("White","Amber","Ice blue"),"White")
         toggle("Text shadows","textShadow",true)
+        toggle("Adaptive widget gradients (Cinema)","adaptiveGradient",false)
+        amount("Gradient strength","gradientStrength",50,listOf(25,50,75,100))
 
             }
             2 -> {
@@ -176,6 +178,8 @@ class MainActivity : Activity() {
             }
             3 -> {
         toggle("Show weather","weather",false)
+        toggle("Weather icon","weatherIcon",true)
+        toggle("Animate weather icon","weatherAnimation",false)
         action("Weather city: "+prefs.text("city","").ifBlank{"Not set"}) {
             val edit=EditText(this).apply { setSingleLine(); setText(prefs.text("city","")); hint="City name, e.g. Saskatoon" }
             showSettingsDialog(AlertDialog.Builder(this).setTitle("Weather city").setView(edit).setPositiveButton("Save"){_,_->prefs.put("city",edit.text.toString().trim());render()}.setNegativeButton("Cancel",null).create())
@@ -188,6 +192,7 @@ class MainActivity : Activity() {
             }
             4 -> {
         amount("Backdrop dimming","cinemaDim",35,listOf(0,15,25,35,50,65,80))
+        toggle("Slow cinematic zoom","cinemaMotion",false)
         stringSetting("Content","cinemaType",listOf("Mixed","Movies","Series"),"Mixed")
         action("Rotation interval: "+prefs.number("cinemaInterval",30)+" seconds") { val values=listOf(15,30,60,120,300); choose("Rotation interval",values.map{"$it seconds"}){prefs.put("cinemaInterval",values[it]);render()} }
         toggle("Show title and metadata","cinemaInfo",true)
@@ -237,6 +242,7 @@ class MainActivity : Activity() {
         RatingOptions.providers.forEach{p->toggle(p.label,"rating_"+p.key,p.enabled)}
         amount("Ratings size","ratingsSize",100,listOf(50,75,100,125,150))
         amount("Ratings opacity","ratingsOpacity",100,listOf(25,50,75,100))
+        amount("Metadata text size","metadataSize",100,listOf(50,75,100,125,150))
         toggle("Runtime","metaRuntime",false)
         toggle("Genres","metaGenres",false)
         toggle("Age classification","metaCert",false)
@@ -244,7 +250,7 @@ class MainActivity : Activity() {
         heading("Additional scores require a personal MDBList key. RT display is opt-in; use only with applicable permissions.",14f)
             }
             7 -> {
-        heading("Version 0.8.0",22f)
+        heading("Version 0.9.0",22f)
         heading("3 Hole Punch Media",18f)
         heading("github.com/chreid1973/SofaGlow",16f)
         heading("This product uses the TMDB API but is not endorsed or certified by TMDB.",16f)

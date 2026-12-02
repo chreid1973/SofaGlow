@@ -83,7 +83,10 @@ class AmbientView(context: Context) : View(context) {
     }
     private fun backdrop(canvas:Canvas, image:Bitmap, alpha:Int) {
         val w=width.toFloat(); val h=height.toFloat()
-        val scale=maxOf(w/image.width,h/image.height)
+        val motion=prefs.flag("cinemaMotion",false)
+        val phase=((android.os.SystemClock.elapsedRealtime()-fadeStart).coerceAtLeast(0L)/(prefs.number("cinemaInterval",30).coerceAtLeast(15)*1000f)).coerceIn(0f,1f)
+        val zoom=if(motion)1.025f+phase*.055f else 1f
+        val scale=maxOf(w/image.width,h/image.height)*zoom
         val iw=image.width*scale; val ih=image.height*scale
         paint.color=Color.WHITE; paint.alpha=alpha; paint.isFilterBitmap=true
         canvas.drawBitmap(image,null,RectF((w-iw)/2,(h-ih)/2,(w+iw)/2,(h+ih)/2),paint)
@@ -95,7 +98,7 @@ class AmbientView(context: Context) : View(context) {
         previous?.let { if(progress<1f) backdrop(canvas,it.image,255) }
         backdrop(canvas,frame.image,(progress*255).toInt())
         canvas.drawColor(Color.argb(prefs.number("cinemaDim",35).coerceIn(0,100)*255/100,0,0,0))
-        if(progress<1f) postInvalidateOnAnimation() else previous=null
+        if(progress<1f) postInvalidateOnAnimation() else { previous=null; if(prefs.flag("cinemaMotion",false)) postInvalidateDelayed(50L) }
     }
     private val tick = object : Runnable {
         override fun run() {
@@ -142,7 +145,7 @@ class AmbientView(context: Context) : View(context) {
         }
         paint.alpha=255
     }
-    private fun drawMovieInfo(canvas:Canvas,frame:CinemaClient.Frame,color:Int) {
+    private fun drawMovieInfo(canvas:Canvas,frame:CinemaClient.Frame,color:Int,stackHeight:Float=0f,stackOffset:Float=0f,measureOnly:Boolean=false):Float {
         val w=width.toFloat(); val h=height.toFloat()
         val pos=prefs.number("cinemaPos",6).coerceIn(0,8)
         val col=pos%3; val row=pos/3
@@ -163,10 +166,14 @@ class AmbientView(context: Context) : View(context) {
         val widths=entries.mapIndexed{i,e->badgeWidths[i]+size*.25f+paint.measureText(e.second)+size*.55f}
         val scale=if(widths.sum()>maxW) maxW/widths.sum() else 1f
         val stripH=if(entries.isEmpty())0f else size*scale*1.35f+gap
-        val total=lh+gap+h*.035f+stripH
+        val metaScale=prefs.number("metadataSize",100).coerceIn(50,150)/100f
+        val metaH=h*.035f*metaScale
+        val total=lh+gap+metaH+stripH
+        if(measureOnly)return total
         val anchor=when(col){0->w*.06f;1->w*.5f;else->w*.94f}
         fun left(width:Float)=when(col){0->anchor;1->anchor-width/2;else->anchor-width}
-        var y=when(row){0->h*.07f;1->(h-total)/2;else->h*.93f-total}
+        val group=if(stackHeight>0f)stackHeight else total
+        var y=(when(row){0->h*.07f;1->(h-group)/2;else->h*.93f-group})+stackOffset
         paint.alpha=255;paint.color=Color.WHITE
         if(logo!=null){paint.isFilterBitmap=true;canvas.drawBitmap(logo,null,RectF(left(lw),y,left(lw)+lw,y+lh),paint)}
         else {
@@ -175,11 +182,11 @@ class AmbientView(context: Context) : View(context) {
             paint.textAlign=Paint.Align.LEFT;canvas.drawText(frame.title,left(paint.measureText(frame.title)),y+lh-paint.descent(),paint)
         }
         y+=lh+gap
-        paint.typeface=Typeface.create("sans-serif-light",Typeface.NORMAL);paint.textSize=h*.027f;paint.color=color;paint.textAlign=Paint.Align.LEFT
+        paint.typeface=Typeface.create("sans-serif-light",Typeface.NORMAL);paint.textSize=h*.027f*metaScale;paint.color=color;paint.textAlign=Paint.Align.LEFT
         if(paint.measureText(details)>maxW)paint.textSize*=maxW/paint.measureText(details)
         if(prefs.flag("textShadow",true))paint.setShadowLayer(h*.004f,0f,h*.002f,Color.BLACK)
         canvas.drawText(details,left(paint.measureText(details)),y-paint.ascent(),paint);paint.clearShadowLayer()
-        y+=h*.035f+gap
+        y+=metaH+gap
         var x=left(widths.sum()*scale)
         val alpha=prefs.number("ratingsOpacity",100).coerceIn(25,100)*255/100
         for((i,e) in entries.withIndex()){
@@ -193,6 +200,7 @@ class AmbientView(context: Context) : View(context) {
             x+=widths[i]*scale
         }
         paint.alpha=255
+        return total
     }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -210,35 +218,66 @@ class AmbientView(context: Context) : View(context) {
         val format=when(prefs.text("format","System")){"12-hour"->"h:mm a";"24-hour"->"HH:mm";else->if(DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"}
         val color=when(prefs.text("color","White")){"Amber"->Color.rgb(241,192,121);"Ice blue"->Color.rgb(170,211,245);else->Color.rgb(230,234,240)}
         val drift=prefs.flag("drift",true)
-        if(cinemaMode && prefs.flag("cinemaInfo",true)) {
-            val frame=cinema
-            if(frame!=null) drawMovieInfo(canvas,frame,color)
-            else widget(canvas,listOf((if(prefs.text("tmdb","").isBlank() && (prefs.text("cinemaSource","TMDB")=="TMDB" || prefs.text("catalogUrls","").isBlank())) "Configure Cinema source in SofaGlow" else if(cinemaError) "Cinema unavailable · retrying" else "Loading Cinema…") to .032f),6,1f,100,color,false)
-        }
+        val frame=cinema?.takeIf{cinemaMode && prefs.flag("cinemaInfo",true)}
+        val current=weather?.takeIf{prefs.flag("weather",false) && prefs.text("city","").isNotBlank()}
         val clockVisible=prefs.flag("clock",true)
-        val weatherVisible=prefs.flag("weather",false) && prefs.text("city","").isNotBlank() && weather!=null
-        val clockPos=prefs.number("clockPos",4)
-        val weatherPos=prefs.number("weatherPos",8)
-        val stacked=clockVisible && weatherVisible && clockPos==weatherPos
+        val clockPos=prefs.number("clockPos",4).coerceIn(0,8)
+        val weatherPos=prefs.number("weatherPos",8).coerceIn(0,8)
+        val moviePos=prefs.number("cinemaPos",6).coerceIn(0,8)
         val clockScale=prefs.number("clockSize",100)/100f
         val weatherScale=prefs.number("weatherSize",100)/100f
-        val clockHeight=h*(.12f*clockScale+if(prefs.flag("date",true)) .035f*clockScale+.015f else 0f)
-        val weatherHeight=h*(.102f*weatherScale+.015f)
-        val stackGap=h*.035f
-        val stackHeight=if(stacked) clockHeight+stackGap+weatherHeight else 0f
-        if(clockVisible) {
-            val lines=mutableListOf(SimpleDateFormat(format,Locale.getDefault()).format(now) to .12f)
-            if(prefs.flag("date",true)) lines.add(SimpleDateFormat("EEEE, MMMM d",Locale.getDefault()).format(now) to .035f)
-            widget(canvas,lines,clockPos,clockScale,prefs.number("clockOpacity",100),color,drift,stackHeight)
+        val clockLines=mutableListOf(SimpleDateFormat(format,Locale.getDefault()).format(now) to .12f)
+        if(prefs.flag("date",true))clockLines.add(SimpleDateFormat("EEEE, MMMM d",Locale.getDefault()).format(now) to .035f)
+        val weatherLines=current?.let {
+            val fahrenheit=prefs.text("units","Celsius")=="Fahrenheit"
+            val t=if(fahrenheit)it.temp*9/5+32 else it.temp
+            listOf(String.format(Locale.getDefault(),"%.0f°%s",if(kotlin.math.abs(t)<.5)0.0 else t,if(fahrenheit)"F" else "C") to .075f,(it.place+" · "+WeatherClient.description(it.code)) to .027f)
         }
-        if(weatherVisible) {
-            val current=weather
-            val lines=if(current!=null) {
-                val fahrenheit=prefs.text("units","Celsius")=="Fahrenheit"
-                val t=if(fahrenheit) current.temp*9/5+32 else current.temp
-                listOf(String.format(Locale.getDefault(),"%.0f°%s",if(kotlin.math.abs(t)<0.5) 0.0 else t,if(fahrenheit)"F" else "C") to .075f, (current.place+" · "+WeatherClient.description(current.code)) to .027f)
-            } else listOf((if(prefs.text("city","").isBlank()) "Set weather city in SofaGlow" else if(failed) "Weather unavailable" else "Loading weather…") to .035f)
-            widget(canvas,lines,weatherPos,weatherScale,prefs.number("weatherOpacity",100),color,drift,stackHeight,if(stacked) clockHeight+stackGap else 0f)
+        fun heightOf(lines:List<Pair<String,Float>>,scale:Float)=h*(lines.sumOf{it.second.toDouble()}.toFloat()*scale+.015f*(lines.size-1))
+        val iconEnabled=current!=null && prefs.flag("weatherIcon",true)
+        val iconH=if(iconEnabled)h*.065f*weatherScale else 0f
+        val heights=floatArrayOf(if(clockVisible)heightOf(clockLines,clockScale) else 0f,if(weatherLines!=null)heightOf(weatherLines,weatherScale)+iconH else 0f,if(frame!=null)drawMovieInfo(canvas,frame,color,measureOnly=true) else 0f)
+        val positions=intArrayOf(clockPos,weatherPos,moviePos)
+        val gap=h*.025f
+        for(pos in 0..8){
+            val members=(0..2).filter{positions[it]==pos && heights[it]>0f}
+            if(members.isEmpty())continue
+            val total=members.sumOf{heights[it].toDouble()}.toFloat()+gap*(members.size-1)
+            val top=when(pos/3){0->h*.07f;1->(h-total)/2;else->h*.93f-total}
+            val scale=minOf(1f,h*.84f/total)
+            val anchor=when(pos%3){0->w*.06f;1->w*.5f;else->w*.94f}
+            if(cinemaMode && prefs.flag("adaptiveGradient",false)){
+                val strength=prefs.number("gradientStrength",50).coerceIn(0,100)*190/100
+                val cx=when(pos%3){0->w*.12f;1->w*.5f;else->w*.88f}
+                paint.color=Color.WHITE;paint.alpha=255
+                paint.shader=RadialGradient(cx,top+total/2,maxOf(w*.29f,total*.8f),intArrayOf(Color.argb(strength,0,0,0),Color.TRANSPARENT),null,Shader.TileMode.CLAMP)
+                canvas.drawRect(0f,0f,w,h,paint);paint.shader=null
+            }
+            canvas.save()
+            if(scale<1f)canvas.scale(scale,scale,anchor,when(pos/3){0->h*.07f;1->h*.5f;else->h*.93f})
+            var offset=0f
+            for(i in members){
+                when(i){
+                    0->widget(canvas,clockLines,pos,clockScale,prefs.number("clockOpacity",100),color,drift,total,offset)
+                    1->{
+                        if(iconEnabled && current!=null){
+                            val minute=System.currentTimeMillis()/60000L
+                            val dx=if(drift)kotlin.math.sin(minute.toDouble()).toFloat()*w*.008f else 0f
+                            val dy=if(drift)kotlin.math.cos(minute.toDouble()).toFloat()*h*.008f else 0f
+                            val iconSize=iconH*.85f
+                            val x=when(pos%3){0->anchor;1->anchor-iconSize/2;else->anchor-iconSize}+dx
+                            WeatherGlyph.draw(canvas,x,top+offset+dy,iconSize,current.code,prefs.number("weatherOpacity",100),prefs.flag("weatherAnimation",false))
+                            if(prefs.flag("weatherAnimation",false))postInvalidateDelayed(80L)
+                        }
+                        widget(canvas,weatherLines!!,pos,weatherScale,prefs.number("weatherOpacity",100),color,drift,total,offset+iconH)
+                    }
+                    2->if(frame!=null)drawMovieInfo(canvas,frame,color,total,offset)
+                }
+                offset+=heights[i]+gap
+            }
+            canvas.restore()
         }
+        if(cinemaMode && prefs.flag("cinemaInfo",true) && frame==null)widget(canvas,listOf((if(cinemaError)"No matching content · retrying" else "Loading Cinema…") to .032f),6,1f,100,color,false)
+
     }
 }

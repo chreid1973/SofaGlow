@@ -45,6 +45,8 @@ class MobileSetupServer(private val context:Context,address:Inet4Address,
         Field("imageQuality","Backdrop quality","1280 wide",listOf("1280 wide","Original (downsampled)")),
         Field("cinemaSource","Cinema source","TMDB",listOf("TMDB","Personal catalogs","Mixed sources")),
         Field("catalogFallback","TMDB fallback",true),Field("tmdb","TMDB credential","",secret=true),Field("catalogUrls","Catalog manifests (one per line)","",secret=true),Field("mdbkey","MDBList API key","",secret=true),Field("showRatings","Show ratings",true)) + RatingOptions.providers.map{Field("rating_"+it.key,it.label,it.enabled)} + listOf(Field("ratingsSize","Ratings size",100,sizes),Field("ratingsOpacity","Ratings opacity",100,opacity),Field("metaRuntime","Runtime",false),Field("metaGenres","Genres",false),Field("metaCert","Age classification",false),Field("certRegion","Classification region","Provider default",DiscoveryOptions.regions),Field("discoveryFeed","TMDB discovery","Popular",DiscoveryOptions.feeds),Field("minYear","Earliest release year","Any",DiscoveryOptions.years),Field("maxYear","Latest release year","Any",DiscoveryOptions.years),Field("minRating","Minimum TMDB rating","Any",DiscoveryOptions.scores),Field("familyMode","Family-friendly mode",false),Field("catalogSelection","Catalog IDs (one per line; blank = all)","")) + DiscoveryOptions.genres.map{Field("include_"+it,"Include "+it,false)} + DiscoveryOptions.genres.map{Field("exclude_"+it,"Exclude "+it,false)}
+    private val visualFields=listOf(Field("adaptiveGradient","Adaptive widget gradients (Cinema)",false),Field("gradientStrength","Gradient strength",50,opacity),Field("weatherIcon","Weather icon",true),Field("weatherAnimation","Animate weather icon",false),Field("cinemaMotion","Slow cinematic zoom",false),Field("metadataSize","Metadata text size",100,sizes))
+    private val allFields get()=fields+visualFields
     fun start(){acceptor.execute{
         try {
             socket.soTimeout=1000
@@ -60,10 +62,10 @@ class MobileSetupServer(private val context:Context,address:Inet4Address,
     private fun esc(s:String)=s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&#39;")
     private fun value(f:Field):Any=when(val d=f.default){is Boolean->prefs.flag(f.key,d);is Int->prefs.number(f.key,d);else->prefs.text(f.key,d.toString())}
     private fun html():String {
-        val out=StringBuilder("""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>SofaGlow setup</title><style>body{font:16px system-ui;background:#0c111b;color:#eef4ff;margin:auto;padding:20px;max-width:720px}h1{margin-bottom:4px}label{display:block;margin:12px 0}input:not([type=checkbox]),select,textarea{display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:5px;background:#1d2633;color:white;border:1px solid #506078;border-radius:8px;font:inherit}input[type=checkbox]{width:20px;height:20px;vertical-align:middle;margin-right:8px}button{background:#14538c;color:white;border:1px solid #87d2ff;padding:14px;border-radius:8px;width:100%;font:inherit}fieldset{border:1px solid #344256;border-radius:10px;margin:16px 0;padding:14px}small{color:#a8b9ce}</style></head><body><h1>SofaGlow</h1><small>Temporary local setup. Trusted network only; HTTP is unencrypted. Existing credentials are never returned to this page.</small><form id="form">""")
-        for((i,f) in fields.withIndex()){
-            val group=when { f.key=="discoveryFeed"->"Discovery"; f.key=="include_Action"->"Include genres (any selected)";f.key=="exclude_Action"->"Exclude genres";else->when(i){0->"Appearance";4->"Clock";10->"Weather";16->"Cinema";24->"Catalogs";26->"Connections";29->"Ratings & Metadata";else->null}}
-            if(group!=null){if(i>0)out.append("</fieldset>");out.append("<fieldset><legend>"+group+"</legend>")}
+        val out=StringBuilder("""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>SofaGlow setup</title><style>body{font:16px system-ui;background:#0c111b;color:#eef4ff;margin:auto;padding:20px;max-width:720px}h1{margin-bottom:4px}label{display:block;margin:12px 0}input:not([type=checkbox]),select,textarea{display:block;box-sizing:border-box;width:100%;padding:12px;margin-top:5px;background:#1d2633;color:white;border:1px solid #506078;border-radius:8px;font:inherit}input[type=checkbox]{width:20px;height:20px;vertical-align:middle;margin-right:8px}button{background:#14538c;color:white;border:1px solid #87d2ff;padding:14px;border-radius:8px;width:100%;font:inherit}fieldset{border:1px solid #344256;border-radius:10px;margin:16px 0;padding:14px}small{color:#a8b9ce}details{margin:14px 0;border:1px solid #344256;border-radius:10px;padding:12px}summary{cursor:pointer;font-weight:600;padding:8px}details fieldset{border:0;margin:0;padding:0}</style></head><body><h1>SofaGlow</h1><small>Temporary local setup. Trusted network only; HTTP is unencrypted. Existing credentials are never returned to this page.</small><form id="form">""")
+        for((i,f) in allFields.withIndex()){
+            val group=when { f.key=="adaptiveGradient"->"Visual effects"; f.key=="discoveryFeed"->"Discovery"; f.key=="include_Action"->"Include genres (any selected)";f.key=="exclude_Action"->"Exclude genres";else->when(i){0->"Appearance";4->"Clock";10->"Weather";16->"Cinema";24->"Catalogs";26->"Connections";29->"Ratings & Metadata";else->null}}
+            if(group!=null){if(i>0)out.append("</fieldset></details>");out.append("<details"+(if(i==0)" open" else "")+"><summary>"+group+"</summary><fieldset>")}
             val v=if(f.secret) "" else value(f)
             out.append("<label>")
             when {
@@ -79,7 +81,7 @@ class MobileSetupServer(private val context:Context,address:Inet4Address,
             }
             out.append("</label>")
         }
-        out.append("""</fieldset><button>Save settings</button></form><p id="status" role="status"></p><script nonce="PAIRNONCE">
+        out.append("""</fieldset></details><button>Save settings</button></form><p id="status" role="status"></p><script nonce="PAIRNONCE">
 const form=document.getElementById('form'), status=document.getElementById('status');
 form.onsubmit=async e=>{e.preventDefault();const data={};for(const el of form.elements){if(!el.name)continue;if((el.name==='tmdb'||el.name==='catalogUrls'||el.name==='mdbkey')&&!el.value.trim())continue;data[el.name]=el.type==='checkbox'?el.checked:el.value;}const b=form.querySelector('button');b.disabled=true;status.textContent='Confirm the request on your TV…';try{const r=await fetch('save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});status.textContent=await r.text();}catch(e){status.textContent='Connection ended or request timed out.';}finally{b.disabled=false;}};
 </script></body></html>""".replace("PAIRNONCE",token))
@@ -105,7 +107,7 @@ form.onsubmit=async e=>{e.preventDefault();const data={};for(const el of form.el
         val bytes=ByteArray(n);java.io.DataInputStream(input).readFully(bytes)
         val proposed=JSONObject(String(bytes,Charsets.UTF_8))
         val changes=JSONObject()
-        for(f in fields){
+        for(f in allFields){
             if(!proposed.has(f.key))continue
             val raw=proposed.get(f.key)
             val v:Any=when(f.default){
