@@ -5,6 +5,11 @@ import android.os.Bundle
 import android.content.Intent
 import android.provider.Settings
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
+import android.content.res.ColorStateList
+import android.view.View
+import android.graphics.Typeface
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.*
@@ -12,6 +17,9 @@ import android.widget.*
 class MainActivity : Activity() {
     private lateinit var prefs: GlowPrefs
     private lateinit var body: LinearLayout
+    private lateinit var scroll: ScrollView
+    private var selectedRow = -1
+    private val rows = mutableListOf<View>()
     private val positions=listOf("Top left","Top center","Top right","Middle left","Center","Middle right","Bottom left","Bottom center","Bottom right")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -20,12 +28,14 @@ class MainActivity : Activity() {
     }
     private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
     private fun render() {
-        val scroll=ScrollView(this)
+        val oldY = if (::scroll.isInitialized) scroll.scrollY else 0
+        rows.clear()
+        scroll=ScrollView(this)
         scroll.setBackgroundColor(Color.rgb(12,17,27))
         body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(32),dp(20),dp(32),dp(32)) }
         scroll.addView(body)
         setContentView(scroll)
-        heading("SofaGlow  •  v0.2.0",32f)
+        heading("SofaGlow  •  v0.2.1",32f)
         action("Preview") { startActivity(Intent(this,PreviewActivity::class.java)) }
         action("System screensaver settings") { try { startActivity(Intent(Settings.ACTION_DREAM_SETTINGS)) } catch(e:Exception) { Toast.makeText(this,"Use your device launcher manager to select SofaGlow",Toast.LENGTH_LONG).show() } }
         heading("Display")
@@ -56,13 +66,33 @@ class MainActivity : Activity() {
         amount("Weather size","weatherSize",100,listOf(50,75,100,125,150))
         amount("Weather opacity","weatherOpacity",100,listOf(25,50,75,100))
         heading("Weather data: Open-Meteo",14f)
+        val target = rows.getOrNull(selectedRow) ?: rows.firstOrNull()
+        scroll.post { target?.requestFocus(); scroll.scrollTo(0,oldY) }
     }
     private fun heading(label:String,size:Float=22f) { body.addView(TextView(this).apply { text=label; textSize=size; setTextColor(Color.WHITE); setPadding(0,dp(16),0,dp(8)) }) }
-    private fun action(label:String, run:()->Unit) {
-        body.addView(Button(this).apply { text=label; isAllCaps=false; gravity=Gravity.CENTER_VERTICAL or Gravity.START; setPadding(dp(16),0,dp(16),0); setOnClickListener{run()} },LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(54)))
+    private fun rowStyle(view: View) {
+        val index = rows.size
+        rows.add(view)
+        fun shape(fill:Int, stroke:Int): GradientDrawable = GradientDrawable().apply {
+            setColor(fill); cornerRadius=dp(10).toFloat(); setStroke(dp(2),stroke)
+        }
+        view.background = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused),shape(Color.rgb(20,83,140),Color.rgb(135,210,255)))
+            addState(intArrayOf(android.R.attr.state_pressed),shape(Color.rgb(27,100,166),Color.WHITE))
+            addState(intArrayOf(),shape(Color.rgb(29,38,51),Color.rgb(49,61,77)))
+        }
+        view.isFocusable=true
+        view.setOnFocusChangeListener { _, focused -> if(focused) selectedRow=index }
     }
-    private fun choose(label:String, choices:List<String>, run:(Int)->Unit) { AlertDialog.Builder(this).setTitle(label).setItems(choices.toTypedArray()){_,i->run(i)}.setNegativeButton("Cancel",null).show() }
-    private fun toggle(label:String,key:String,default:Boolean) { body.addView(Switch(this).apply { text=label; setTextColor(Color.WHITE); isChecked=prefs.flag(key,default); setPadding(dp(12),dp(12),dp(12),dp(12)); setOnCheckedChangeListener{_,v->prefs.put(key,v)} }) }
+    private fun action(label:String, run:()->Unit) {
+        body.addView(Button(this).apply { text=label; isAllCaps=false; gravity=Gravity.CENTER_VERTICAL or Gravity.START; setPadding(dp(16),0,dp(16),0); setTextColor(Color.WHITE); rowStyle(this); setOnClickListener{ selectedRow=rows.indexOf(this); run() } },LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(54)).apply { bottomMargin=dp(6) })
+    }
+    private fun choose(label:String, choices:List<String>, run:(Int)->Unit) {
+        val dialog=AlertDialog.Builder(this).setTitle(label).setItems(choices.toTypedArray()){_,i->run(i)}.setNegativeButton("Cancel",null).create()
+        dialog.show()
+        dialog.listView?.selector=GradientDrawable().apply { setColor(Color.rgb(20,83,140)); setStroke(dp(2),Color.rgb(135,210,255)); cornerRadius=dp(6).toFloat() }
+    }
+    private fun toggle(label:String,key:String,default:Boolean) { body.addView(Switch(this).apply { text=label; setTextColor(Color.WHITE); isChecked=prefs.flag(key,default); setPadding(dp(16),dp(12),dp(16),dp(12)); rowStyle(this); setOnCheckedChangeListener{_,v->prefs.put(key,v)} },LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(54)).apply { bottomMargin=dp(6) }) }
     private fun stringSetting(label:String,key:String,choices:List<String>,default:String) { action("$label: "+prefs.text(key,default)){choose(label,choices){prefs.put(key,choices[it]);render()}} }
     private fun position(label:String,key:String,default:Int) { action("$label: "+positions[prefs.number(key,default).coerceIn(0,8)]){choose(label,positions){prefs.put(key,it);render()}} }
     private fun amount(label:String,key:String,default:Int,choices:List<Int>) { action("$label: "+prefs.number(key,default)+"%"){choose(label,choices.map{"$it%"}){prefs.put(key,choices[it]);render()}} }
